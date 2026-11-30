@@ -1,6 +1,6 @@
 ---
 name: plivo-tts
-description: "Gives a Plivo user the right Text-to-Speech setup, from the Plivo CLI. It first asks what you are building: an audio file, prompts to play on a call, or a live voice agent. For files and prompts it picks a voice, synthesizes WAV, MP3, raw PCM or 8 kHz mu-law and A-law, applies pronunciation dictionaries and checks usage. For a voice agent it picks the audio format for Pipecat, LiveKit Agents or your own WebSocket code over Audio Streaming or SIP trunking, explains how to connect Plivo TTS to each, and covers barge-in, word timestamps, latency, Indian and mixed Hindi-English replies and characters per call. Use when someone wants text to speech, a Plivo voice, a realtime TTS socket or a voice for an AI agent. Not for speech inside a live call by Voice XML (plivo-voice-xml) or for connecting an agent to calls (plivo-audio-streaming, plivo-sip-trunking)."
+description: "Gives a Plivo user the right Text-to-Speech setup, from the Plivo CLI. It first asks what you are building: an audio file, prompts to play on a call, or a live voice agent. For files and prompts it picks a voice, synthesizes WAV, MP3, raw PCM, 32-bit float or 8 kHz mu-law and A-law (raw or in a WAV file), applies pronunciation dictionaries and checks usage. For a voice agent it picks the audio format for Pipecat, LiveKit Agents or your own WebSocket code over Audio Streaming or SIP trunking, explains how to connect Plivo TTS to each, and covers barge-in, word timestamps, latency, Indian and mixed Hindi-English replies and characters per call. Use when someone wants text to speech, a Plivo voice, a realtime TTS socket or a voice for an AI agent. Not for speech inside a live call by Voice XML (plivo-voice-xml) or for connecting an agent to calls (plivo-audio-streaming, plivo-sip-trunking)."
 license: Apache-2.0
 ---
 
@@ -84,9 +84,9 @@ The Build answer sets the format, so do not ask "Use" again:
 | Prompts to play on a call | `wav` | `8000` or `16000` | has a header; host it and play it with `<Play>` (see "Use the audio on a call"). **Risky:** not tested against the API | `.wav` |
 | An audio file | `mp3` | `44100` | `--bitrate 128000` (the default at 44100 Hz) | `.mp3` |
 
-If the user asks for another format, for their own SIP or telephony stack, ask which format it takes. The CLI also makes `mulaw` and `alaw` at 8000 Hz (raw, `.ulaw` and `.alaw`) and `pcm` at 16000 or 24000 Hz (raw 16-bit, `.pcm`), but no Plivo path plays a raw file, so use them only with that stack. A voice agent that speaks live is the other branch (V1 to V8), not a raw file.
+If the user asks for another format, for their own SIP or telephony stack, ask which format it takes. The CLI also makes `mulaw` and `alaw` at 8000 Hz (raw, `.ulaw` and `.alaw`) and `pcm` at 16000 or 24000 Hz (raw 16-bit, `.pcm`), but no Plivo path plays a raw file, so use them only with that stack. The CLI also makes `f32` (raw 32-bit float samples, 24000 Hz by default), `wav-f32` (the same samples in a WAV file), and `wav-mulaw` and `wav-alaw` (8000 Hz G.711 in a WAV file). Use `f32` and `wav-f32` only for a pipeline that wants float samples. Use raw `mulaw` or `alaw` for streaming and `playAudio`, and `wav-mulaw` or `wav-alaw` only for a file someone plays. **Risky:** G.711 WAV is untested with `<Play>`: keep `wav` (16-bit) for it. A voice agent that speaks live is the other branch (V1 to V8), not a raw file.
 
-Without `--format` the CLI picks the format from the `--out` extension (`.wav`, `.mp3`, `.ulaw` or `.mulaw`, `.alaw`, `.pcm` or `.raw`) and falls back to `wav` at 24000 Hz. Pass `--format` anyway and name the file for it: a raw file with a `.wav` name does not play. **Risky:** a sample rate that does not fit the destination, for example 24000 Hz into a phone call.
+Without `--format` the CLI picks the format from the `--out` extension (`.wav`, `.mp3`, `.ulaw` or `.mulaw`, `.alaw`, `.pcm` or `.raw`) and falls back to `wav` at 24000 Hz. The names `f32`, `wav-f32`, `wav-mulaw` and `wav-alaw` have no extension and are never picked from one, so a `.wav` name still means plain `wav`: pass `--format`. Pass `--format` anyway and name the file for it (`.wav` for the three `wav-*` formats, `.f32` for `f32`): a raw file with a `.wav` name does not play. **Risky:** a sample rate that does not fit the destination, for example 24000 Hz into a phone call. The CLI refuses, before it sends anything, a `--sample-rate` the format does not offer: 8000, 16000, 22050, 24000, 32000, 44100 or 48000 for `wav`, `pcm`, `f32` and `wav-f32`, and 8000 for `mulaw`, `alaw`, `wav-mulaw` and `wav-alaw`.
 
 ### Step F2: pick a voice
 
@@ -120,20 +120,21 @@ Optional flags:
 | `--pace` | 0.7 to 1.2 (default 1.0) | Speaking speed |
 | `--volume` | 0.5 to 2.0 (default 1.0) | Loudness |
 | `--pronunciation-dictionary <id>` | a saved pronunciation dictionary: `pd_...`, or `lx_...` for one created as a lexicon | Custom pronunciations (below) |
-| `--seed N` | integer | Same text, voice and seed give identical audio, for tests |
+| `--seed N` | whole number, 0 to 9007199254740991 | Same text, voice and seed give identical audio, for tests |
+| `--text-normalization=false` | write the `=` | Read numbers and dates as written, not as words |
 
-Numbers, currency and dates are normalized for you ("1,250" is spoken as an amount, not digits). `--out -` writes the audio to stdout for a pipe; the CLI refuses to print audio to a terminal.
+Numbers, currency and dates are normalized for you ("1,250" is spoken as an amount, not digits). `--text-normalization=false` turns that off, for text already written as words or a rule that needs the raw token; `--text-normalization false` fails, so write the `=`. The docs do not say whether normalization or rule matching comes first. `--out -` writes the audio to stdout for a pipe; the CLI refuses to print audio to a terminal.
 
 Check: the command exits 0 and `--out` exists.
 
 ### Step F4: check the file and report
 
 ```bash
-ls -l reminder.mp3       # a raw file: mulaw and alaw at 8000 Hz are 8000 bytes per second; 24000 Hz pcm is 48000
-ffprobe -v error -show_entries format=duration -of csv=p=0 reminder.mp3   # seconds; a raw file needs its format: -f mulaw -ar 8000, -f alaw -ar 8000, or -f s16le -ar <rate>
+ls -l reminder.mp3       # a raw file: mulaw and alaw at 8000 Hz are 8000 bytes per second; 24000 Hz pcm is 48000, f32 96000
+ffprobe -v error -show_entries format=duration -of csv=p=0 reminder.mp3   # seconds; a raw file needs its format: -f mulaw -ar 8000, -f alaw -ar 8000, or -f s16le -ar <rate>, or -f f32le -ar <rate>
 ```
 
-To listen to a raw file, the user runs `ffplay -autoexit -f mulaw -ar 8000 reminder.ulaw`. For a `.wav` or `.mp3`, `file out.wav` reports "RIFF ... WAVE audio" (or MP3 audio) and `afplay out.wav` plays it on macOS (`ffplay -autoexit` elsewhere). Use `file` and `afplay` for those two only: a raw file has no header to report.
+To listen to a raw file, the user runs `ffplay -autoexit -f mulaw -ar 8000 reminder.ulaw`. For a `.wav` or `.mp3`, `file out.wav` reports "RIFF ... WAVE audio" (or MP3 audio) and `afplay out.wav` plays it on macOS (`ffplay -autoexit` elsewhere). Use `file` and `afplay` for those two only: a raw file has no header to report. The `wav-f32`, `wav-mulaw` and `wav-alaw` files are WAV files too, and `ffprobe -v error -show_entries stream=codec_name,sample_rate -of csv=p=0 out.wav` prints their encoding (`pcm_f32le`, `pcm_mulaw` or `pcm_alaw`) and rate.
 
 Report: the file path, its size, the format flags you used, and the character count. Ask "Does it sound right?" (header Listen), since you cannot hear it. Then read `plivo tts usage -o json` again and compare it with the reading from before the run (see "Billing and usage").
 
@@ -404,10 +405,14 @@ Messages you receive:
 | `mulaw` | `raw` | `pcm_mulaw` | `8000` |
 | `alaw` | `raw` | `pcm_alaw` | `8000` |
 | `pcm` | `raw` | `pcm_s16le` | `24000` |
+| `f32` | `raw` | `pcm_f32le` | `24000` |
+| `wav-f32` | `wav` | `pcm_f32le` | `24000` |
+| `wav-mulaw` | `wav` | `pcm_mulaw` | `8000` |
+| `wav-alaw` | `wav` | `pcm_alaw` | `8000` |
 
 mp3 takes a bitrate only in these pairs (from the CLI's own table, not the docs): 44100 and 48000 Hz take 32000, 64000, 96000, 128000 or 192000; 24000 Hz takes 48000; 16000 Hz takes 32000 or 64000; 8000 and 22050 Hz take 32000. The CLI picks a valid default for the rate (128000, 48000, 64000 or 32000), so leave `--bitrate` out unless the user asks. A pair that is not offered returns `400 unsupported_format`.
 
-The docs' format table lists these uses: a phone call in the US or India `raw` `pcm_mulaw` 8000, a phone call in Europe `raw` `pcm_alaw` 8000, a wideband agent or web `raw` or `wav` `pcm_s16le` at 16000 or 24000, and a download `mp3` at 44100. Only `raw` `pcm_mulaw` at 8000 is exercised by the script above; **risky:** the other combinations are untested on the socket, and the docs do not say how a `wav` or `mp3` reply is framed on it. A `seed` repeats the audio only with `continuation` set to `false`, which is what `--seed` sends; a continued reply builds on the reply before it, so the same seed and text can sound different.
+The docs' format table lists these uses: a phone call in the US or India `raw` `pcm_mulaw` 8000, a phone call in Europe `raw` `pcm_alaw` 8000, a wideband agent or web `raw` or `wav` `pcm_s16le` at 16000 or 24000, and a download `mp3` at 44100. Only `raw` `pcm_mulaw` at 8000 is exercised by the script above; **risky:** the other combinations are untested on the socket (the wav-wrapped formats among them), and the docs do not say how a `wav` or `mp3` reply is framed on it. A `seed` repeats the audio only with `continuation` set to `false`, which is what `--seed` sends; a continued reply builds on the reply before it, so the same seed and text can sound different.
 
 Rules that matter: keep reading the socket, because a client that reads nothing for 30 s is dropped. One socket carries many replies at once, each with its own `context_id`, and each open reply counts toward the organization's concurrency limit. A reply with no message and no audio for 60 s ends as if its `finish` came, and a socket with no message and no open reply for 5 minutes is closed with `1000`. The realtime messages use the same field names as the batch request, so `pace`, `volume` and `pronunciation_dictionary_id` mean what they mean for `plivo tts speak`; the batch-only `--file`, `--out` and `--format` flags have no counterpart. Omit an optional field rather than send `null`, which returns `400`. Close codes: `1009` is a message over 1 MiB, `1013` is a retryable error (reconnect), `1011` is a server (5xx) error (reconnect with backoff), `1008` is any other error (read the last `error` event first, and do not reconnect past it).
 

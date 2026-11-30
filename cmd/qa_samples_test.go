@@ -152,6 +152,7 @@ var qaSamples = map[string]string{
 	"voice calls play":              "{uuid} --urls https://example.com/a.mp3",
 	"voice calls record":            "{uuid}",
 	"voice calls speak":             "{uuid} --text hi",
+	"voice calls stats":             "",
 	"voice calls stop-play":         "{uuid}",
 	"voice calls stop-record":       "{uuid}",
 	"voice calls stop-speak":        "{uuid}",
