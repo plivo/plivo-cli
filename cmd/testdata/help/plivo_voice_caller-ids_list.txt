@@ -1,10 +1,20 @@
-Get a lexicon and its rules
+List the account's verified caller IDs
 
 Usage:
-  plivo tts lexicons get <lexicon_id> [flags]
+  plivo voice caller-ids list [flags]
+
+Examples:
+  plivo voice caller-ids list
+  plivo voice caller-ids list --country IN --alias "front desk"
 
 Flags:
-  -h, --help   help for get
+      --alias string        only the caller ID with this alias
+      --all                 fetch every page (stops after 100 pages)
+      --country string      only this country, a two-letter code such as US
+  -h, --help                help for list
+      --limit int           results per page (1-20) (default 20)
+      --offset int          pagination offset
+      --subaccount string   only this subaccount's caller IDs (its auth ID)
 
 Global Flags:
       --dry-run            preview requests and local changes without sending or writing anything

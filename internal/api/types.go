@@ -1104,8 +1104,9 @@ type TTSVoice struct {
 	Languages   []string `json:"languages"`
 	AccentType  string   `json:"accent_type"`
 	Description string   `json:"description,omitempty"`
-	Lexicon     bool     `json:"lexicon"`
+	IsOwner     bool     `json:"is_owner"`
 	SampleURL   string   `json:"sample_url,omitempty"`
+	CreatedAt   string   `json:"created_at,omitempty"`
 }
 
 // TTSVoiceDetail is one voice from /Account/{id}/TTS/Voices/{voice_id}/.
@@ -1118,8 +1119,9 @@ type TTSVoiceDetail struct {
 	Languages   []string `json:"languages"`
 	AccentType  string   `json:"accent_type"`
 	Description string   `json:"description,omitempty"`
-	Lexicon     bool     `json:"lexicon"`
+	IsOwner     bool     `json:"is_owner"`
 	SampleURL   string   `json:"sample_url,omitempty"`
+	CreatedAt   string   `json:"created_at,omitempty"`
 }
 
 // TTSVoiceList is what plivo tts voices prints: the voices, filtered here.
@@ -1128,27 +1130,32 @@ type TTSVoiceList struct {
 	Objects []TTSVoice `json:"objects"`
 }
 
-// TTSLexiconRule is how one word is said, written in its lexicon's kind.
-type TTSLexiconRule struct {
-	Word  string `json:"word"`
-	Value string `json:"value"`
+// TTSPronunciationRule is how one word is said. Kind is how Value is written:
+// ipa, arpa or respell.
+type TTSPronunciationRule struct {
+	Word          string `json:"word"`
+	Kind          string `json:"kind"`
+	Value         string `json:"value"`
+	CaseSensitive bool   `json:"case_sensitive,omitempty"`
 }
 
-// TTSLexicon is a pronunciation lexicon in /Account/{id}/TTS/Lexicons/.
-type TTSLexicon struct {
+// TTSPronunciationDictionary is a pronunciation dictionary in
+// /Account/{id}/TTS/PronunciationDictionaries/.
+type TTSPronunciationDictionary struct {
 	RawBody
-	LexiconID string           `json:"lexicon_id"`
-	Name      string           `json:"name"`
-	Kind      string           `json:"kind"`
-	Version   int              `json:"version"`
-	Rules     []TTSLexiconRule `json:"rules"`
+	PronunciationDictionaryID string                 `json:"pronunciation_dictionary_id"`
+	Name                      string                 `json:"name"`
+	Description               string                 `json:"description"`
+	Rules                     []TTSPronunciationRule `json:"rules"`
+	Version                   int                    `json:"version"`
+	CreatedAt                 string                 `json:"created_at"`
 }
 
-type TTSLexiconList struct {
+type TTSPronunciationDictionaryList struct {
 	RawBody
-	APIID   string       `json:"api_id"`
-	Meta    PageMeta     `json:"meta"`
-	Objects []TTSLexicon `json:"objects"`
+	APIID   string                       `json:"api_id"`
+	Meta    PageMeta                     `json:"meta"`
+	Objects []TTSPronunciationDictionary `json:"objects"`
 }
 
 // TTSUsageRoute totals one route: http is batch, live is realtime.
@@ -1165,4 +1172,111 @@ type TTSUsage struct {
 	RawBody
 	AuthID string                   `json:"auth_id"`
 	Routes map[string]TTSUsageRoute `json:"routes"`
+}
+
+// Price is a rate as the API sends it: a string such as "0.08000", or "" when
+// it sends null.
+type Price string
+
+func (p *Price) UnmarshalJSON(b []byte) error {
+	s := strings.TrimSpace(string(b))
+	switch {
+	case s == "null":
+		*p = ""
+	case strings.HasPrefix(s, `"`):
+		var v string
+		if err := json.Unmarshal(b, &v); err != nil {
+			return err
+		}
+		*p = Price(v)
+	default:
+		*p = Price(s) // a bare number
+	}
+	return nil
+}
+
+// PricingRate wraps the one price an object of the Pricing answer holds.
+type PricingRate struct {
+	Rate Price `json:"rate"`
+}
+
+// Pricing is the answer of GET /Pricing/ for one country. -o json passes the
+// whole body through, including the fields not read here.
+type Pricing struct {
+	RawBody
+	APIID        string                   `json:"api_id,omitempty"`
+	Country      string                   `json:"country"`
+	CountryCode  json.Number              `json:"country_code"`
+	CountryISO   string                   `json:"country_iso"`
+	Message      PricingMessage           `json:"message"`
+	MMS          PricingMessage           `json:"mms"`
+	PhoneNumbers map[string]PricingNumber `json:"phone_numbers"`
+	Voice        PricingVoice             `json:"voice"`
+	WhatsApp     map[string]PricingRate   `json:"whatsapp"`
+}
+
+type PricingMessage struct {
+	Inbound  PricingRate      `json:"inbound"`
+	Outbound PricingRate      `json:"outbound"`
+	Networks []PricingNetwork `json:"outbound_networks_list"`
+}
+
+type PricingNetwork struct {
+	GroupName string `json:"group_name"`
+	Rate      Price  `json:"rate"`
+}
+
+// PricingNumber is the price of one number type: local, tollfree, mobile or
+// national.
+type PricingNumber struct {
+	Rate  Price `json:"rate"`
+	Rates []struct {
+		Capabilities []string `json:"capabilities"`
+		RentalRate   Price    `json:"rental_rate"`
+		SetupRate    Price    `json:"setup_rate"`
+	} `json:"rates"`
+}
+
+type PricingVoice struct {
+	Inbound  PricingVoiceSide `json:"inbound"`
+	Outbound PricingVoiceSide `json:"outbound"`
+}
+
+// PricingVoiceSide is one direction of voice: a rate for each kind of number,
+// and, outbound, one for each prefix.
+type PricingVoiceSide struct {
+	IP       PricingRate        `json:"ip"`
+	Local    PricingRate        `json:"local"`
+	Tollfree PricingRate        `json:"tollfree"`
+	Rates    []PricingVoiceRate `json:"rates"`
+}
+
+type PricingVoiceRate struct {
+	OriginationPrefix []string `json:"origination_prefix"`
+	Prefix            []string `json:"prefix"`
+	Rate              Price    `json:"rate"`
+	NetworkGroup      string   `json:"voice_network_group"`
+	Unit              int      `json:"voice_unit"`
+}
+
+// VerifiedCallerID is a number the account may show as the caller of an
+// outbound call: /Account/{id}/VerifiedCallerId/{number}/.
+type VerifiedCallerID struct {
+	RawBody
+	APIID            string `json:"api_id,omitempty"`
+	PhoneNumber      string `json:"phone_number"`
+	Alias            string `json:"alias"`
+	Country          string `json:"country"`
+	VerificationUUID string `json:"verification_uuid"`
+	CreatedAt        string `json:"created_at"`
+	ModifiedAt       string `json:"modified_at"`
+	ResourceURI      string `json:"resource_uri,omitempty"`
+	Subaccount       string `json:"subaccount,omitempty"`
+}
+
+type VerifiedCallerIDList struct {
+	RawBody
+	APIID   string             `json:"api_id,omitempty"`
+	Meta    ListMeta           `json:"meta"`
+	Objects []VerifiedCallerID `json:"objects"`
 }
