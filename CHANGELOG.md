@@ -5,6 +5,76 @@ All notable changes to the Plivo CLI are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.1] - 2026-11-18
+
+### Added
+
+- `plivo tts voice <voice_id>` shows one voice: its languages, accent,
+  description, whether it supports lexicons, and a sample URL that works for
+  an hour. `tts voices -o json` carries the same `lexicon` flag.
+
+### Changed
+
+- `tts speak --language` takes `en-US`, `en-GB`, `en-IN` and `en-AU` along
+  with `auto` and the Indian-language codes, in any letter case. A bare `en`
+  is refused before any request, with a hint to pick the regional code the
+  voice speaks. `tts voices --language en` still lists every English voice.
+- The text-to-speech skill (`skill install tts`) matches the live API: the
+  current voice IDs, the regional English codes, the `lexicon` flag and the
+  fields of the realtime `done` event.
+
+### Fixed
+
+- `voice streams forward` accepts the signature Plivo puts on a stream from
+  23 November 2026, computed over the `wss://` address, and still accepts the
+  earlier `http://` one. v1.4.0 and earlier refuse every stream with 403
+  `invalid Plivo signature` from that date, so upgrade before then. The voice
+  and audio-streaming skills say so.
+- `voice streams forward` opens its default localhost.run tunnel again. It
+  failed with `localhost.run did not announce a URL within 25s` because
+  localhost.run now issues `*.app.lhr.life` addresses. Setups with ngrok on
+  the path were not affected.
+
+## [1.4.0] - 2026-11-17
+
+### Added
+
+- `plivo org list`, `plivo org use <organization>` and `plivo org current`
+  switch between the organizations you approved in one login, with no new
+  login. `auth list` and `org current` show a `credential` field.
+- `plivo auth use` accepts an organization name or an auth ID, and `auth
+  list` shows profiles in name order.
+- A Plivo logo banner after `login`, `upgrade` and `skill install`. It prints
+  only on an interactive terminal at least 56 columns wide, never in CI, with
+  `--quiet`, or with `PLIVO_NO_BANNER` set.
+
+### Changed
+
+- `plivo login` and `plivo org use` no longer store an account key on your
+  machine. The profile runs on a 30-day sign-in through the Plivo gateway, so
+  a CI runner, container or coding agent must log in again at least every 30
+  days. There is no environment variable, flag or paste route for a raw key.
+- A `login` or `org use` that lands on a profile that holds a key converts
+  it: the key is deleted after the save and one line says so.
+- `org use` makes one request as the organization before it removes a key, so
+  a refusal (a role that cannot view API credentials, or required single
+  sign-on) leaves the profile and its key as they were.
+- `plivo logout` of the last profile, and a fresh `plivo login`, end the
+  previous sign-in on Plivo's side (best effort) and say whether it was ended.
+  Logging out one of several profiles leaves the sign-in the others use.
+- A member whose role cannot view API credentials can no longer sign in to or
+  select that organization (`AUTH_FORBIDDEN`).
+- `voice streams forward` on a profile with no key refuses with
+  `RAW_KEY_REQUIRED` before any request, unless `--insecure-skip-signature`
+  is passed. `voice streams test`, `simulate` and `readiness` send unsigned
+  requests.
+- On a keyless profile, the regional `agents` generate command, the agent
+  token commands and regional API bases are not available yet. Each refuses
+  with an error code and a hint.
+- Downgrading: an older CLI treats a keyless profile as logged out, and when it
+  rewrites `config.toml` it drops `[user]`, which orphans the keychain
+  sign-in. Log in again after a downgrade.
+
 ## [1.3.3] - 2026-11-12
 
 ### Added

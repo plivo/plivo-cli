@@ -75,7 +75,14 @@ install and no account. Uses ngrok instead when it is already on PATH
 Force either with --tunnel.
 
 Nothing is purchased, created, or deleted — the only mutation is one
-field on one app, restored on exit.`,
+field on one app, restored on exit.
+
+Requests on the tunnel are checked against Plivo's signature, which needs the
+account key. A profile on the 30-day sign-in (from ` + "`plivo login`" + `) holds no key, so
+forward refuses it with RAW_KEY_REQUIRED, before sending anything. A profile
+that still holds a key from an earlier login works as before.
+--insecure-skip-signature skips the check: pass it only if you accept that
+anyone with the tunnel URL can drive your handler.`,
 	Example: `  plivo voice streams forward \
     --number +14155550142 \
     --app abc-uuid-def-456 \
@@ -133,6 +140,16 @@ func runVoiceStreamsForward(cmd *cobra.Command, _ []string) error {
 			return err
 		}
 		client = c
+	}
+	// The tunnel verifies Plivo's signature with the account key, which a profile
+	// on the 30-day sign-in does not hold. Refused before anything is sent or saved.
+	if client.AuthToken == "" && !streamsFwdSkipSignature {
+		return &clierr.Error{
+			Code:    clierr.CodeRawKeyRequired,
+			Message: "this profile holds no account key, so the tunnel cannot verify Plivo's signature on the requests it forwards",
+			Hint: "Nothing was sent or changed. --insecure-skip-signature forwards them without the check, so anyone with the tunnel URL can drive your handler: " +
+				"never pass it without asking the human first. A profile that holds a key from an earlier login verifies signatures.",
+		}
 	}
 
 	// --- Read current app + save the answer_url ---
@@ -494,22 +511,25 @@ func restoreCommand(appID, answerURL, method string) string {
 // local listener, not the address Plivo signed. Verification therefore uses the
 // public tunnel URL the application's answer_url was set to.
 type streamAuth struct {
-	authToken string
-	answerURL string // public https URL Plivo POSTs the answer webhook to
-	wsURL     string // URL Plivo signs the stream upgrade over
-	skip      bool   // --insecure-skip-signature
+	authToken   string
+	answerURL   string // public https URL Plivo POSTs the answer webhook to
+	wsURL       string // wss:// stream URL from the XML, which Plivo signs
+	legacyWSURL string // http:// form Plivo signed the stream upgrade over before then
+	skip        bool   // --insecure-skip-signature
 }
 
 // newStreamAuth derives the signed URLs from the tunnel's public https URL.
-// Plivo signs the stream upgrade over http://, not over the wss:// URL in the
-// XML: seen on live calls, and Plivo's Node stream SDK validates the same way
-// behind a TLS-terminating proxy.
+// Plivo signs the stream upgrade over the <Stream> URL as
+// written, wss://<tunnel>/ws. Before that it signed http://<tunnel>/ws (seen
+// on live calls), so both are accepted during the transition. legacyWSURL can be
+// removed once the transition is over.
 func newStreamAuth(authToken, tunnelURL string, skip bool) *streamAuth {
 	return &streamAuth{
-		authToken: authToken,
-		answerURL: tunnelURL + "/answer",
-		wsURL:     strings.Replace(tunnelURL, "https://", "http://", 1) + "/ws",
-		skip:      skip,
+		authToken:   authToken,
+		answerURL:   tunnelURL + "/answer",
+		wsURL:       strings.Replace(tunnelURL, "https://", "wss://", 1) + "/ws",
+		legacyWSURL: strings.Replace(tunnelURL, "https://", "http://", 1) + "/ws",
+		skip:        skip,
 	}
 }
 
@@ -591,7 +611,7 @@ func buildLocalStreamServer(out io.Writer, wssTunnelURL, customerWS string, bidi
 	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
 		// Before the upgrade: once accepted, this bridges straight through to
 		// --to in both directions.
-		if !auth.ok(r, auth.wsURL) {
+		if !auth.ok(r, auth.wsURL) && !auth.ok(r, auth.legacyWSURL) {
 			auth.reject(w, out, jsonOut, events, "/ws")
 			return
 		}

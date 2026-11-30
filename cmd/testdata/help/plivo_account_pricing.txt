@@ -1,10 +1,21 @@
-Get a lexicon and its rules
+Show what Plivo charges in one country: SMS and MMS, voice by kind of number
+and by prefix, number rental and setup, and WhatsApp conversations. These are
+the rates for this account, as the API sends them; it names neither a currency
+nor a unit, so check the console for those.
+
+The table has one row for each rate. -o json has the whole answer, including
+the SMS rate of every network.
 
 Usage:
-  plivo tts lexicons get <lexicon_id> [flags]
+  plivo account pricing [flags]
+
+Examples:
+  plivo account pricing --country IN
+  plivo account pricing --country US -o json
 
 Flags:
-  -h, --help   help for get
+      --country string   two-letter country code, e.g. US (required)
+  -h, --help             help for pricing
 
 Global Flags:
       --dry-run            preview requests and local changes without sending or writing anything

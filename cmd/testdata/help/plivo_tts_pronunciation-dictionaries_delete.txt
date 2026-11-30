@@ -1,7 +1,7 @@
-Delete a lexicon (requires --yes)
+Delete a pronunciation dictionary (requires --yes)
 
 Usage:
-  plivo tts lexicons delete <lexicon_id> [flags]
+  plivo tts pronunciation-dictionaries delete <pronunciation_dictionary_id> [flags]
 
 Flags:
   -h, --help   help for delete

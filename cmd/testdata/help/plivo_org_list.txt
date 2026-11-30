@@ -1,7 +1,7 @@
-List pronunciation lexicons
+List the organizations your login approved
 
 Usage:
-  plivo tts lexicons list [flags]
+  plivo org list [flags]
 
 Flags:
   -h, --help   help for list

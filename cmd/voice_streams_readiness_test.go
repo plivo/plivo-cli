@@ -139,6 +139,22 @@ func TestVoiceStreamsReadiness_accountChecks(t *testing.T) {
 	}
 }
 
+// A caller ID that is neither on the account nor verified fails the call with
+// 3030; the error's hint says how to verify it.
+func TestVoiceStreamsReadiness_unknownCallerIDNamesHowToVerifyIt(t *testing.T) {
+	setFakeCreds(t)
+	readinessAPI(t, map[string]apiReply{
+		"/VerifiedCallerId/+14155551234/": {http.StatusBadRequest, `{"error":"Phone Number not found"}`},
+		accountPath:                       ok(fundedPaid),
+	})
+	err, _, _ := execCmd(t, "voice", "streams", "readiness", "-o", "json", "--dry-run",
+		"--from", "+14155551234", "--to", "+14155555678", "--answer-url", "https://agent.example.com/answer")
+	var ce *clierr.Error
+	if !errors.As(err, &ce) || !strings.Contains(ce.Hint, "plivo voice caller-ids create +14155551234") {
+		t.Errorf("want a hint naming `plivo voice caller-ids create +14155551234`, got %v", err)
+	}
+}
+
 // Without --dry-run the number's answer URL is simulated, but a host Plivo
 // cannot reach fails before anything is sent to it.
 func TestVoiceStreamsReadiness_localAnswerURLFails(t *testing.T) {
@@ -228,5 +244,16 @@ func TestVoiceStreamsReadiness_outboundCanBeReady(t *testing.T) {
 		"--answer-url", "http://agent.example.com/answer", "--xml-only")
 	if result != "ready" || exit != 0 || sim == nil || sim.Result != "pass" || statusOf(checks, "concurrency") != "info" {
 		t.Errorf("result %q, exit %d, simulate %+v, checks %+v; want ready", result, exit, sim, checks)
+	}
+}
+
+// Readiness builds its signer from the client it checks with: on a profile with no
+// key the request to the answer URL is planned unsigned, not signed with nothing.
+func TestVoiceStreamsReadiness_profileOnTheSignInGoesUnsigned(t *testing.T) {
+	setFakeCreds(t)
+	readinessAPI(t, map[string]apiReply{usNumberPath: ok(usNumberRecord), usAppPath: ok(streamApp)})
+	clientForTest.AuthToken = ""
+	if err, _, stderr := execCmd(t, "voice", "streams", "readiness", "+14155551234", "--dry-run"); err != nil || !strings.Contains(stderr, `unsigned: profile "test" holds no key`) {
+		t.Errorf("err %v, stderr %q; want the plan to say the request is unsigned", err, stderr)
 	}
 }
