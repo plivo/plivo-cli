@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	cliskill "github.com/plivo/plivo-cli/cli-skill"
 	"github.com/plivo/plivo-cli/internal/tunnel"
+	"github.com/plivo/plivo-cli/skills"
 )
 
 // r2Cases are the findings of the second QA round, on v1.3.0.
@@ -69,7 +69,7 @@ func r2Cases() []qaCase {
 			check: func(*qaResult) []string {
 				home, _ := os.UserHomeDir()
 				b, _ := os.ReadFile(filepath.Join(home, ".agents", "skills", "plivo-cli", skillFileName))
-				return qaExpect(string(b) == cliskill.SkillMD, "the Codex copy is still the older release")
+				return qaExpect(string(b) == skills.CLI, "the Codex copy is still the older release")
 			},
 		},
 		{

@@ -88,7 +88,7 @@ There is no API-key or environment-variable sign-in, so a CI job or server needs
 
 ## Using an AI coding agent?
 
-Install the Plivo skill so your agent uses the CLI instead of guessing at the API: `npx skills add plivo/plivo-cli`, or `plivo skill install` (it installs to `~/.claude/skills/plivo-cli`; use `--dir <path>` for another agent, and `plivo skill update` after you upgrade). The reference is [`cli-skill/SKILL.md`](cli-skill/SKILL.md).
+Install the Plivo skill so your agent uses the CLI instead of guessing at the API: `npx skills add plivo/plivo-cli`, or `plivo skill install` (it installs to `~/.claude/skills/plivo-cli`; use `--dir <path>` for another agent, and `plivo skill update` after you upgrade). The reference is [`skills/plivo-cli/SKILL.md`](skills/plivo-cli/SKILL.md).
 
 ## Privacy
 

@@ -12,10 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	agentsskill "github.com/plivo/plivo-cli/agents-skill"
-	cliskill "github.com/plivo/plivo-cli/cli-skill"
 	"github.com/plivo/plivo-cli/internal/clierr"
-	voicexmlskill "github.com/plivo/plivo-cli/voice-xml-skill"
+	"github.com/plivo/plivo-cli/skills"
 )
 
 func TestResolveSkillDir(t *testing.T) {
@@ -75,8 +73,8 @@ func TestSkillInstall_writesFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read installed skill: %v", err)
 	}
-	if string(got) != cliskill.SkillMD {
-		t.Errorf("installed skill differs from embedded SkillMD (%d vs %d bytes)", len(got), len(cliskill.SkillMD))
+	if string(got) != skills.CLI {
+		t.Errorf("installed skill differs from embedded SkillMD (%d vs %d bytes)", len(got), len(skills.CLI))
 	}
 }
 
@@ -127,8 +125,8 @@ func TestSkillInstall_printToStdout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(out) != cliskill.SkillMD {
-		t.Errorf("--print output differs from embedded SkillMD (%d vs %d bytes)", len(out), len(cliskill.SkillMD))
+	if string(out) != skills.CLI {
+		t.Errorf("--print output differs from embedded SkillMD (%d vs %d bytes)", len(out), len(skills.CLI))
 	}
 	// --print must not install.
 	if _, err := os.Stat(filepath.Join(dir, skillFileName)); !os.IsNotExist(err) {
@@ -150,7 +148,7 @@ func TestSkillInstall_agentsSkillIsListedFirst(t *testing.T) {
 	if err := runSkillInstall(nil, []string{"agents"}); err != nil {
 		t.Fatalf("install agents: %v", err)
 	}
-	if got, err := os.ReadFile(filepath.Join(home, ".claude", "skills", "plivo-cx-agents", skillFileName)); err != nil || string(got) != agentsskill.SkillMD {
+	if got, err := os.ReadFile(filepath.Join(home, ".claude", "skills", "plivo-cx-agents", skillFileName)); err != nil || string(got) != skills.CXAgents {
 		t.Errorf("install agents didn't write the embedded skill (err %v)", err)
 	}
 }
@@ -601,7 +599,7 @@ func TestSkillInstall_projectKeepsAFileThatDiffers(t *testing.T) {
 	if err, _, stderr := execCmd(t, "skill", "install", "--project", "--force"); err != nil {
 		t.Fatalf("--force: %v\n%s", err, stderr)
 	}
-	if got, _ := os.ReadFile(edited); string(got) != cliskill.SkillMD {
+	if got, _ := os.ReadFile(edited); string(got) != skills.CLI {
 		t.Error("--force did not overwrite the project copy")
 	}
 	// Same bytes again: nothing to refuse.
@@ -659,7 +657,7 @@ func TestSkillInstall_projectInstallsThroughALinkInTheRepo(t *testing.T) {
 	if err := os.Symlink(filepath.Join("..", "..", ".agents", "skills", "plivo-cli"), link); err != nil {
 		t.Skipf("no symlinks here: %v", err)
 	}
-	if err, _, _ := execCmd(t, "skill", "install", "--project"); err != nil || !fileIs(t, filepath.Join(copyDir, skillFileName), cliskill.SkillMD) {
+	if err, _, _ := execCmd(t, "skill", "install", "--project"); err != nil || !fileIs(t, filepath.Join(copyDir, skillFileName), skills.CLI) {
 		t.Errorf("install through an in-repo link: %v", err)
 	}
 }
@@ -674,14 +672,14 @@ func TestSkillInstall_projectReadsCRLFAsLF(t *testing.T) {
 	}
 	crlf := func(s string) []byte { return []byte(strings.ReplaceAll(s, "\n", "\r\n")) }
 
-	if err := os.WriteFile(p, crlf(cliskill.SkillMD), 0o644); err != nil {
+	if err := os.WriteFile(p, crlf(skills.CLI), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err, _, stderr := execCmd(t, "skill", "install", "--project"); err != nil {
 		t.Fatalf("a CRLF checkout of the bundled skill was kept as an edit: %v\n%s", err, stderr)
 	}
 
-	edited := crlf(cliskill.SkillMD + "our team's notes\n")
+	edited := crlf(skills.CLI + "our team's notes\n")
 	if err := os.WriteFile(p, edited, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -705,7 +703,7 @@ func TestSkillInstall_homeKeepsAnEditedCopyUnlessForced(t *testing.T) {
 	if !errors.As(err, &ce) || ce.Code != clierr.CodeDestructiveRefused || !fileIs(t, p, "my own notes\n") {
 		t.Fatalf("err = %v, want DESTRUCTIVE_REFUSED and the edited copy kept", err)
 	}
-	if err, _, _ := execCmd(t, "skill", "install", "--force"); err != nil || !fileIs(t, p, cliskill.SkillMD) {
+	if err, _, _ := execCmd(t, "skill", "install", "--force"); err != nil || !fileIs(t, p, skills.CLI) {
 		t.Errorf("--force did not replace the edited copy: %v", err)
 	}
 }
@@ -725,7 +723,7 @@ func TestSkillInstall_homeInstallStillOverwrites(t *testing.T) {
 	if err, _, _ := execCmd(t, "skill", "install"); err != nil {
 		t.Fatalf("home install: %v", err)
 	}
-	if got, _ := os.ReadFile(p); string(got) != cliskill.SkillMD {
+	if got, _ := os.ReadFile(p); string(got) != skills.CLI {
 		t.Error("a home install no longer overwrites")
 	}
 }
@@ -815,7 +813,7 @@ func TestSkillUpdate_replacesAReleasedVersion(t *testing.T) {
 	home := skillUpdateHome(t)
 	shipVersion(t, "plivo-cli", olderCLISkill)
 	p := writeSkillFile(t, home, "plivo-cli", olderCLISkill)
-	newLines := strings.Count(cliskill.SkillMD, "\n")
+	newLines := strings.Count(skills.CLI, "\n")
 
 	err, stdout, _ := execCmd(t, "skill", "update", "-o", "table")
 	if err != nil {
@@ -824,7 +822,7 @@ func TestSkillUpdate_replacesAReleasedVersion(t *testing.T) {
 	if want := fmt.Sprintf("4 -> %d lines", newLines); !strings.Contains(stdout, want) || !strings.Contains(stdout, p) {
 		t.Errorf("want %q and the path in the table, got:\n%s", want, stdout)
 	}
-	if !fileIs(t, p, cliskill.SkillMD) {
+	if !fileIs(t, p, skills.CLI) {
 		t.Fatal("the released copy was not replaced")
 	}
 
@@ -856,7 +854,7 @@ func TestSkillUpdate_keepsAnEditedCopyUnlessForced(t *testing.T) {
 	if rows := skillUpdateRows(t, "--force"); len(rows) != 1 || rows[0].Result != "updated" {
 		t.Errorf("--force rows = %+v", rows)
 	}
-	if !fileIs(t, p, cliskill.SkillMD) {
+	if !fileIs(t, p, skills.CLI) {
 		t.Error("--force did not replace the edited copy")
 	}
 }
@@ -893,7 +891,7 @@ func TestSkillUpdate_coversEveryAgentsFolderAtHomeAndInTheRepo(t *testing.T) {
 		t.Fatalf("rows = %+v, want a copy in each agent's folder at home and in the project, and the kept one", rows)
 	}
 	for _, p := range paths {
-		if !fileIs(t, p, voicexmlskill.SkillMD) {
+		if !fileIs(t, p, skills.VoiceXML) {
 			t.Errorf("%s was not updated", p)
 		}
 	}
@@ -940,7 +938,7 @@ func TestSkillUpdate_refusesALinkOutOfTheRepo(t *testing.T) {
 			t.Errorf("%v: rows = %+v, want the copy through the link refused", args, rows)
 		}
 	}
-	if !fileIs(t, target, "not a skill\n") || !fileIs(t, homeCopy, cliskill.SkillMD) {
+	if !fileIs(t, target, "not a skill\n") || !fileIs(t, homeCopy, skills.CLI) {
 		t.Error("want the file the link leads to untouched, and the home copy updated")
 	}
 }
@@ -960,7 +958,7 @@ func TestSkillUpdate_installsNothing(t *testing.T) {
 // that is the same version, not an edit.
 func TestSkillUpdate_readsCRLFAsLF(t *testing.T) {
 	home := skillUpdateHome(t)
-	crlf := strings.ReplaceAll(voicexmlskill.SkillMD, "\n", "\r\n")
+	crlf := strings.ReplaceAll(skills.VoiceXML, "\n", "\r\n")
 	p := writeSkillFile(t, home, "plivo-voice-xml", crlf)
 	if rows := skillUpdateRows(t); len(rows) != 1 || rows[0].Result != "up_to_date" {
 		t.Errorf("a CRLF copy of the bundled skill: %+v, want up_to_date", rows)
@@ -1031,9 +1029,9 @@ func TestSkillUpdate_reportsARetiredSkillInTheProject(t *testing.T) {
 	}
 }
 
-// The plugin in plugin/ ships copies of the bundled skills, refreshed by
-// `make plugin-skills`, and so do the Gemini CLI extension in skills/ and the
-// Antigravity plugin in antigravity/plivo/.
+// skills/ holds the bundled skills (the source). The plugin in plugin/ and the
+// Antigravity plugin in antigravity/plivo/ ship copies of them, refreshed by
+// `make plugin-skills`.
 func TestPluginSkillsMatchBundled(t *testing.T) {
 	dir := filepath.Join("..", "plugin", "skills")
 	for _, s := range bundledSkills {
