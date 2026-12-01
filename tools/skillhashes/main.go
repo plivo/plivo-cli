@@ -25,16 +25,18 @@ import (
 )
 
 // skills maps each bundled skill's source file to the folder it installs
-// into, which is what `skill update` finds on disk. Keep in step with
+// into, which is what `skill update` finds on disk. legacy is where the file
+// lived before it moved to skills/: its history still counts, or a copy
+// installed from an older release would look hand-edited. Keep in step with
 // bundledSkills in cmd/skill.go; TestSkillHashes catches a missing entry.
-var skills = []struct{ src, dir string }{
-	{"agents-skill/SKILL.md", "plivo-cx-agents"},
-	{"cli-skill/SKILL.md", "plivo-cli"},
-	{"audio-streaming-skill/SKILL.md", "plivo-audio-streaming"},
-	{"sip-trunking-skill/SKILL.md", "plivo-sip-trunking"},
-	{"tts-skill/SKILL.md", "plivo-tts"},
-	{"voice-xml-skill/SKILL.md", "plivo-voice-xml"},
-	{"call-forwarding-skill/SKILL.md", "plivo-call-forwarding"},
+var skills = []struct{ src, legacy, dir string }{
+	{"skills/plivo-cx-agents/SKILL.md", "agents-skill/SKILL.md", "plivo-cx-agents"},
+	{"skills/plivo-cli/SKILL.md", "cli-skill/SKILL.md", "plivo-cli"},
+	{"skills/plivo-audio-streaming/SKILL.md", "audio-streaming-skill/SKILL.md", "plivo-audio-streaming"},
+	{"skills/plivo-sip-trunking/SKILL.md", "sip-trunking-skill/SKILL.md", "plivo-sip-trunking"},
+	{"skills/plivo-tts/SKILL.md", "tts-skill/SKILL.md", "plivo-tts"},
+	{"skills/plivo-voice-xml/SKILL.md", "voice-xml-skill/SKILL.md", "plivo-voice-xml"},
+	{"skills/plivo-call-forwarding/SKILL.md", "call-forwarding-skill/SKILL.md", "plivo-call-forwarding"},
 }
 
 func main() {
@@ -53,6 +55,13 @@ func main() {
 		sums, err := history(*ref, s.src)
 		if err != nil {
 			fail(err)
+		}
+		old, err := history(*ref, s.legacy)
+		if err != nil {
+			fail(err)
+		}
+		for h := range old {
+			sums[h] = true
 		}
 		if len(sums) > 0 {
 			onRef++

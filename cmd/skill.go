@@ -14,15 +14,9 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	agentsskill "github.com/plivo/plivo-cli/agents-skill"
-	audiostreamingskill "github.com/plivo/plivo-cli/audio-streaming-skill"
-	callforwardingskill "github.com/plivo/plivo-cli/call-forwarding-skill"
-	cliskill "github.com/plivo/plivo-cli/cli-skill"
 	"github.com/plivo/plivo-cli/internal/clierr"
 	"github.com/plivo/plivo-cli/internal/output"
-	siptrunkingskill "github.com/plivo/plivo-cli/sip-trunking-skill"
-	ttsskill "github.com/plivo/plivo-cli/tts-skill"
-	voicexmlskill "github.com/plivo/plivo-cli/voice-xml-skill"
+	"github.com/plivo/plivo-cli/skills"
 	"github.com/spf13/cobra"
 )
 
@@ -40,18 +34,18 @@ type bundledSkill struct {
 // bundledSkills is listed in this order, the CX agents skill first. Bare
 // `plivo skill install` still installs defaultSkillSelector, as it always has.
 var bundledSkills = []bundledSkill{
-	{selector: "agents", dirName: "plivo-cx-agents", content: agentsskill.SkillMD, summary: "build, test and publish Plivo CX agents (AI conversation flows)"},
+	{selector: "agents", dirName: "plivo-cx-agents", content: skills.CXAgents, summary: "build, test and publish Plivo CX agents (AI conversation flows)"},
 	{
 		selector: "cli",
 		dirName:  "plivo-cli",
-		content:  cliskill.SkillMD,
+		content:  skills.CLI,
 		summary:  "the CLI reference — use `plivo` instead of raw curl",
 	},
-	{selector: "audio-streaming", dirName: "plivo-audio-streaming", content: audiostreamingskill.SkillMD, summary: "a voice bot on real calls with <Stream>, from setup to go-live", replaces: []string{"plivo-first-agent"}},
-	{selector: "sip-trunking", dirName: "plivo-sip-trunking", content: siptrunkingskill.SkillMD, summary: "connect an AI voice platform over SIP trunking"},
-	{selector: "tts", dirName: "plivo-tts", content: ttsskill.SkillMD, summary: "turn text into speech with Plivo voices from the CLI"},
-	{selector: "voice-xml", dirName: "plivo-voice-xml", content: voicexmlskill.SkillMD, summary: "write and fix Plivo Voice XML"},
-	{selector: "call-forwarding", dirName: "plivo-call-forwarding", content: callforwardingskill.SkillMD, summary: "debug forwarded calls, into Plivo or out of it"},
+	{selector: "audio-streaming", dirName: "plivo-audio-streaming", content: skills.AudioStreaming, summary: "a voice bot on real calls with <Stream>, from setup to go-live", replaces: []string{"plivo-first-agent"}},
+	{selector: "sip-trunking", dirName: "plivo-sip-trunking", content: skills.SIPTrunking, summary: "connect an AI voice platform over SIP trunking"},
+	{selector: "tts", dirName: "plivo-tts", content: skills.TTS, summary: "turn text into speech with Plivo voices from the CLI"},
+	{selector: "voice-xml", dirName: "plivo-voice-xml", content: skills.VoiceXML, summary: "write and fix Plivo Voice XML"},
+	{selector: "call-forwarding", dirName: "plivo-call-forwarding", content: skills.CallForwarding, summary: "debug forwarded calls, into Plivo or out of it"},
 }
 
 // defaultSkillSelector is the skill bare `plivo skill install` writes.
