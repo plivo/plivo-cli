@@ -1,0 +1,3 @@
+# Copies written by `make plugin-skills`. GitHub folds them in a PR diff: review skills/ instead.
+plugin/skills/** linguist-generated=true
+antigravity/plivo/skills/** linguist-generated=true

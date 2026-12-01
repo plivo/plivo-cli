@@ -42,6 +42,12 @@ go test ./cmd/ -update
 make docs
 ```
 
+### Skills layout
+
+The agent skills live in `skills/plivo-*/SKILL.md`. That folder is the source: the binary embeds it (`skills/embed.go`), and the Gemini extension and `npx skills add` read it as it is. Edit those files, then run `make plugin-skills skill-hashes` (after `git fetch origin`).
+
+`plugin/skills/` (the plugin marketplaces: Cursor, Codex and others) and `antigravity/plivo/skills/` (Google Antigravity) are copies that `make plugin-skills` writes. Those tools install from fixed folders and cannot follow links out of them, so the copies stay. `TestPluginSkillsMatchBundled` fails when one is stale, and `.gitattributes` makes GitHub fold them in a PR diff: review the files in `skills/`.
+
 ### When QA finds a bug
 
 `make qa` runs the QA suite (`cmd/qa_*_test.go`), and CI runs it on every pull request as `qa-suite`. It runs every command in-process against a local server, with nothing set from your `PLIVO_*` variables and no network, and checks what each command sends, its exit code and its output. It ends with how many checks each pending finding skipped.
