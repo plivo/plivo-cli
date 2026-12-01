@@ -37,13 +37,13 @@ RAW="https://raw.githubusercontent.com/${REPO}/main"
 
 # ─── Resolve which skill(s) ──────────────────────────────────────────────────
 # Each entry is "selector:source-dir:install-dir".
-AGENTS_SKILL="agents:agents-skill:plivo-cx-agents"
-CLI_SKILL="cli:cli-skill:plivo-cli"
-STREAM_SKILL="audio-streaming:audio-streaming-skill:plivo-audio-streaming"
-SIP_SKILL="sip-trunking:sip-trunking-skill:plivo-sip-trunking"
-TTS_SKILL="tts:tts-skill:plivo-tts"
-XML_SKILL="voice-xml:voice-xml-skill:plivo-voice-xml"
-CF_SKILL="call-forwarding:call-forwarding-skill:plivo-call-forwarding"
+AGENTS_SKILL="agents:skills/plivo-cx-agents:plivo-cx-agents"
+CLI_SKILL="cli:skills/plivo-cli:plivo-cli"
+STREAM_SKILL="audio-streaming:skills/plivo-audio-streaming:plivo-audio-streaming"
+SIP_SKILL="sip-trunking:skills/plivo-sip-trunking:plivo-sip-trunking"
+TTS_SKILL="tts:skills/plivo-tts:plivo-tts"
+XML_SKILL="voice-xml:skills/plivo-voice-xml:plivo-voice-xml"
+CF_SKILL="call-forwarding:skills/plivo-call-forwarding:plivo-call-forwarding"
 
 case "${1:-cli}" in
   agents)          WANTED="$AGENTS_SKILL" ;;
