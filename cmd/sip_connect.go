@@ -13,7 +13,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var sipConnectNumber, sipConnectPlatform, sipConnectDirection string
+var sipConnectNumber, sipConnectPlatform, sipConnectDirection, sipConnectURI string
 
 // dirBoth plans both sides of the connection; dirInbound and dirOutbound plan
 // one.
@@ -38,6 +38,11 @@ what to set up on the platform's side. It only reads, and changes nothing.
 and the route); --direction outbound only what places them (the outbound auth
 and the outbound trunk). The default, both, plans all of it.
 
+--uri <host> puts your own SIP host in the URI step in place of the preset's
+placeholder (LiveKit's <project>.sip.livekit.cloud), so that step runs as
+printed; the preset still adds the port and transport. It takes the values
+` + "`sip uris create --uri`" + ` does, and is refused with --direction outbound.
+
 It checks the number first: it must be on this account, with voice enabled.
 An India (+91) number must pass the compliance check ` + "`numbers update`" + ` runs,
 and the platform must support Indian numbers: Vapi does not. The plan stops at
@@ -48,6 +53,7 @@ again without --dry-run to create. -o json returns checks[], requests[] and
 next_actions[]; when a check fails it prints only the error, with checks[]
 under error.context.`,
 	Example: `  plivo sip connect plan --number +14155551234 --platform livekit
+  plivo sip connect plan --number +14155551234 --platform livekit --uri my-project.sip.livekit.cloud
   plivo sip connect plan --number +14155551234 --platform livekit --direction inbound
   plivo sip connect plan --number +14155551234 --platform vapi -o json`,
 	Args: cobra.NoArgs,
@@ -59,6 +65,7 @@ func init() {
 	f.StringVar(&sipConnectNumber, "number", "", "number to connect, e.g. +14155551234 (required)")
 	f.StringVar(&sipConnectPlatform, "platform", "", "livekit|elevenlabs|retell|vapi (required)")
 	f.StringVar(&sipConnectDirection, "direction", dirBoth, "inbound|outbound|both: which side of the connection to plan")
+	f.StringVar(&sipConnectURI, "uri", "", "your SIP host for the URI step, in place of the preset's: host, host:port or host;transport=…")
 	markRequiredByHand(sipConnectPlanCmd, "number", "platform")
 	sipConnectCmd.AddCommand(sipConnectPlanCmd)
 	sipCmd.AddCommand(sipConnectCmd)
@@ -137,6 +144,16 @@ func runSIPConnectPlan(cmd *cobra.Command, _ []string) error {
 		return badEnumValue("direction", "", "is empty", directions)
 	}
 	dir := sipConnectDirection
+	uri := ""
+	if cmd.Flags().Changed("uri") {
+		if dir == dirOutbound {
+			return clierr.BadFlag("uri", "is for the URI step, which --direction outbound leaves out")
+		}
+		if _, err := checkOriginationURI(sipConnectURI); err != nil {
+			return err
+		}
+		uri = normalizeSIPURI(sipConnectURI)
+	}
 	client, _, err := getClient()
 	if err != nil {
 		return err
@@ -163,7 +180,7 @@ func runSIPConnectPlan(cmd *cobra.Command, _ []string) error {
 		ce.Context["checks"] = plan.Checks
 		return ce
 	}
-	plan.build(p, digits)
+	plan.build(p, digits, uri)
 	return renderConnectPlan(plan)
 }
 
@@ -255,12 +272,15 @@ func (c *connectPlan) check(client *api.Client, p *sipPlatform, digits string) e
 // build writes the steps in the order they must run: the URI, the outbound
 // auth, both trunks, then the route, less the ones the direction leaves out.
 // Each reuses the --platform preset, so the plan and the commands can never
-// disagree about a value.
-func (c *connectPlan) build(p *sipPlatform, digits string) {
+// disagree about a value. userURI, the checked --uri, replaces the preset's
+// host in the URI step.
+func (c *connectPlan) build(p *sipPlatform, digits, userURI string) {
 	const account = "/v1/Account/{auth_id}/"
 	st := c.steps
 	uri := ""
 	switch {
+	case userURI != "":
+		uri = " --uri " + shellArg(userURI)
 	case strings.HasPrefix(digits, "91") && p.indiaHost != "":
 		uri = " --uri " + p.indiaHost
 	case p.hostSuffix != "":
@@ -317,7 +337,7 @@ func (c *connectPlan) build(p *sipPlatform, digits string) {
 	c.NextActions = append(c.NextActions,
 		"Run the steps in order: each first as printed, to preview, then again without --dry-run. "+
 			"Fill in "+joinAnd(fill)+trunkID+" from "+source+".")
-	if p.hostSuffix != "" && st.uri != 0 {
+	if p.hostSuffix != "" && st.uri != 0 && userURI == "" {
 		c.NextActions = append(c.NextActions, "<project> is the subdomain of the SIP URI on your "+p.label+" project's settings page.")
 	}
 	if p.outbound == "credential" && st.auth != 0 {
@@ -328,7 +348,7 @@ func (c *connectPlan) build(p *sipPlatform, digits string) {
 	}
 	if r := p.region; r != nil {
 		var parts []string
-		if st.uri != 0 {
+		if st.uri != 0 && userURI == "" {
 			transport := p.uris[0].transport
 			if m := p.match(r.host, "", 0); m != nil {
 				transport = m.transport
@@ -356,6 +376,15 @@ func (c *connectPlan) build(p *sipPlatform, digits string) {
 	}
 	c.NextActions = append(c.NextActions, p.steps...)
 	c.NextActions = append(c.NextActions, "Plivo's "+p.label+" guide: "+p.guideURL())
+}
+
+// shellArg quotes a value that a shell would split or expand, such as the ;
+// in host;transport=tls, so the printed command runs as written.
+func shellArg(s string) string {
+	if s != "" && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.:-_") == "" {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // joinAnd writes items as "a", "a and b" or "a, b and c".
