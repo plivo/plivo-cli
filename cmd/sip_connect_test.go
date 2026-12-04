@@ -40,6 +40,23 @@ func checkStatus(p connectPlan, name string) string {
 	return ""
 }
 
+// checkActions fails the test unless next_actions holds every text in has and
+// none in lacks.
+func checkActions(t *testing.T, plan connectPlan, has, lacks []string) {
+	t.Helper()
+	actions := strings.Join(plan.NextActions, "\n")
+	for _, s := range has {
+		if !strings.Contains(actions, s) {
+			t.Errorf("next_actions missing %q:\n%s", s, actions)
+		}
+	}
+	for _, s := range lacks {
+		if strings.Contains(actions, s) {
+			t.Errorf("next_actions should not hold %q:\n%s", s, actions)
+		}
+	}
+}
+
 // readOnly fails the test when the plan sent anything but a GET.
 func readOnly(t *testing.T, reqs []string) {
 	t.Helper()
@@ -93,6 +110,159 @@ func TestSIPConnectPlan_printsEveryStepInOrder(t *testing.T) {
 	}
 	if strings.Contains(actions, " EU: ") {
 		t.Errorf("only Vapi has a second region:\n%s", actions)
+	}
+}
+
+// The plan a user gets with no --direction is the five-step plan, unchanged.
+func TestSIPConnectPlan_defaultOutputIsPinned(t *testing.T) {
+	livekit := strings.Join([]string{
+		"Steps to connect +14155551234 to livekit (nothing has been changed):",
+		"  1. plivo sip uris create --name livekit-in --platform livekit --uri <project>.sip.livekit.cloud --dry-run",
+		`  2. printf '%s' "$SIP_PASSWORD" | plivo sip credentials create --name livekit-out --username <username> --password-stdin --dry-run`,
+		"  3. plivo sip trunks create --name livekit-in --direction inbound --platform livekit --uri <uri_uuid> --dry-run",
+		"  4. plivo sip trunks create --name livekit-out --direction outbound --platform livekit --credential <credential_uuid> --dry-run",
+		"  5. plivo numbers update 14155551234 --trunk-id <inbound_trunk_id> --dry-run",
+		"",
+		"Then:",
+		"  - Run the steps in order: each first as printed, to preview, then again without --dry-run. Fill in <uri_uuid>, <credential_uuid> and <inbound_trunk_id> (the trunk_id from step 3) from the earlier steps' output.",
+		"  - <project> is the subdomain of the SIP URI on your LiveKit project's settings page.",
+		"  - Step 2 reads the password from $SIP_PASSWORD on stdin: set it and pick the <username> your platform will sign in with. Plivo's rules: the username must be 5 to 20 characters, containing only alphanumeric characters; the password must be 5 to 20 characters, containing only alphanumeric characters and the special characters `~!@#$%^&*()_+`, with at least one special character.",
+		"  - recommended: add --secure to step 4 (Plivo's LiveKit guide uses secure trunking for outbound calls; it is billed per minute).",
+		"  - In LiveKit, set up an inbound trunk and a dispatch rule that accept calls to your Plivo number.",
+		"  - In LiveKit, create an outbound trunk with the Plivo outbound trunk's trunk_domain (its Termination SIP Domain) and the credential's username and password.",
+		"  - If you turn on secure trunking in Plivo (--secure), turn it on in LiveKit too.",
+		"  - Plivo's LiveKit guide: https://www.plivo.com/docs/voice-agents/sip-trunking/integration-guides/livekit",
+		"",
+	}, "\n")
+	setFakeCreds(t)
+	complianceServer(t, complianceFixture{number: usNumberRecord})
+	err, stdout, _ := execCmd(t, "sip", "connect", "plan", "--number", "+14155551234", "--platform", "livekit", "-o", "table")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if _, got, ok := strings.Cut(stdout, "\n\n"); !ok || got != livekit {
+		t.Errorf("the default plan changed:\n%s", stdout)
+	}
+	complianceServer(t, complianceFixture{number: usNumberRecord})
+	_, both, _ := execCmd(t, "sip", "connect", "plan", "--number", "+14155551234", "--platform", "livekit", "--direction", "both", "-o", "table")
+	if both != stdout {
+		t.Errorf("--direction both differs from the default:\n%s", both)
+	}
+}
+
+// --direction plans one side: the steps are numbered 1..N in the order they
+// run, and every note names the step it means or is left out with its step.
+func TestSIPConnectPlan_direction(t *testing.T) {
+	const route = "plivo numbers update 14155551234 --trunk-id <inbound_trunk_id>"
+	const routed = "routed to application 00000000000000000000"
+	const step3 = routed + "; step 3 takes its calls away from application 00000000000000000000 and sends them to the new inbound trunk"
+	for _, tc := range []struct {
+		name, platform, dir string
+		cmds                []string // a part of each step's command, in order
+		routing             string
+		has, lacks          []string // in next_actions
+	}{
+		{"livekit inbound", "livekit", "inbound",
+			[]string{"uris create --name livekit-in", "--direction inbound", route},
+			step3,
+			[]string{"Fill in <uri_uuid> and <inbound_trunk_id> (the trunk_id from step 2) from the earlier steps' output.",
+				"<project> is the subdomain"},
+			[]string{"SIP_PASSWORD", "recommended: add --secure", "<credential_uuid>"}},
+		{"livekit outbound", "livekit", "outbound",
+			[]string{"credentials create --name livekit-out", "--direction outbound --platform livekit --credential <credential_uuid>"},
+			routed,
+			[]string{"Fill in <credential_uuid> from step 1's output.", "Step 1 reads the password from $SIP_PASSWORD",
+				"recommended: add --secure to step 2 "},
+			[]string{"<project>", "<uri_uuid>", "<inbound_trunk_id>", "step 3"}},
+		{"vapi inbound", "vapi", "inbound",
+			[]string{"uris create --name vapi-in", "--direction inbound", route},
+			step3,
+			[]string{"Fill in <uri_uuid> and <inbound_trunk_id> (the trunk_id from step 2) from the earlier steps' output.",
+				"Vapi EU: add --uri sip.eu.vapi.ai to step 1 (the preset adds ;transport=udp), from Vapi's docs."},
+			[]string{"--ip", "<ipacl_uuid>"}},
+		{"vapi outbound", "vapi", "outbound",
+			[]string{"ip-acl create --name vapi-out", "--direction outbound --platform vapi --ip-acl <ipacl_uuid>"},
+			routed,
+			[]string{"Fill in <ipacl_uuid> from step 1's output.",
+				"Vapi EU: add --ip 63.182.83.170/32 to step 1 in place of the preset's addresses, from Vapi's docs."},
+			[]string{"--uri sip.eu", "<uri_uuid>", "<inbound_trunk_id>"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setFakeCreds(t)
+			complianceServer(t, complianceFixture{number: usNumberRecord})
+			err, stdout, _ := execCmd(t, "sip", "connect", "plan", "--number", "+14155551234", "--platform", tc.platform,
+				"--direction", tc.dir, "-o", "json")
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			plan := decodeConnectPlan(t, stdout)
+			if len(plan.Requests) != len(tc.cmds) {
+				t.Fatalf("got %d steps, want %d: %+v", len(plan.Requests), len(tc.cmds), plan.Requests)
+			}
+			for i, r := range plan.Requests {
+				if r.Step != i+1 || !strings.Contains(r.Command, tc.cmds[i]) {
+					t.Errorf("step %d = %+v, want a command with %q", i+1, r, tc.cmds[i])
+				}
+			}
+			for _, c := range plan.Checks {
+				if c.Name == "routing" && c.Detail != tc.routing {
+					t.Errorf("routing = %q, want %q", c.Detail, tc.routing)
+				}
+			}
+			checkActions(t, plan, tc.has, tc.lacks)
+		})
+	}
+
+	setFakeCreds(t)
+	complianceServer(t, complianceFixture{number: usNumberRecord})
+	_, stdout, _ := execCmd(t, "sip", "connect", "plan", "--number", "+14155551234", "--platform", "retell", "--direction", "inbound", "-o", "table")
+	if !strings.Contains(stdout, "  3. "+route) || strings.Contains(stdout, "  4. ") {
+		t.Errorf("the table should list three steps, the last the route:\n%s", stdout)
+	}
+}
+
+// --uri replaces the preset's host in the URI step, so the step runs as
+// printed. A value a shell would split is quoted, and the notes that suggested
+// a host are dropped with it.
+func TestSIPConnectPlan_uriReplacesThePresetHost(t *testing.T) {
+	const (
+		euIP   = "Vapi EU: add --ip 63.182.83.170/32 to step 2 in place of the preset's addresses, from Vapi's docs."
+		qtd    = "'example.sip.livekit.cloud;transport=tls'"
+		uriCmd = "plivo sip uris create --name livekit-in --platform livekit --uri "
+	)
+	for _, tc := range []struct {
+		name, platform, number, record, app, uri, step1 string
+		has, lacks                                      []string
+	}{
+		{"livekit", "livekit", "+14155551234", usNumberRecord, "", "example.sip.livekit.cloud",
+			uriCmd + "example.sip.livekit.cloud --dry-run", nil, []string{"<project>"}},
+		{"vapi keeps its IP note", "vapi", "+14155551234", usNumberRecord, "", "sip.eu.vapi.ai",
+			"plivo sip uris create --name vapi-in --platform vapi --uri sip.eu.vapi.ai --dry-run", []string{euIP}, []string{"--uri sip.eu"}},
+		{"india keeps its notes", "livekit", "+" + indiaNumber, indiaNumberWithApp, `{"compliance":{"status":"accepted"}}`,
+			"acme.india.sip.livekit.cloud", uriCmd + "acme.india.sip.livekit.cloud --dry-run",
+			[]string{"India: Indian numbers on LiveKit need region pinning"}, []string{"<project> is the subdomain"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setFakeCreds(t)
+			complianceServer(t, complianceFixture{number: tc.record, app: tc.app})
+			err, stdout, _ := execCmd(t, "sip", "connect", "plan", "--number", tc.number, "--platform", tc.platform, "--uri", tc.uri, "-o", "json")
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			plan := decodeConnectPlan(t, stdout)
+			if len(plan.Requests) != 5 || plan.Requests[0].Command != tc.step1 {
+				t.Errorf("step 1 of %d = %q, want %q", len(plan.Requests), plan.Requests[0].Command, tc.step1)
+			}
+			checkActions(t, plan, tc.has, tc.lacks)
+		})
+	}
+
+	setFakeCreds(t)
+	complianceServer(t, complianceFixture{number: usNumberRecord})
+	_, stdout, _ := execCmd(t, "sip", "connect", "plan", "--number", "+14155551234", "--platform", "livekit",
+		"--uri", "example.sip.livekit.cloud;transport=tls", "-o", "table")
+	if !strings.Contains(stdout, "  1. "+uriCmd+qtd+" --dry-run\n") {
+		t.Errorf("the table should print the quoted URI:\n%s", stdout)
 	}
 }
 
@@ -239,6 +409,11 @@ func TestSIPConnectPlan_badFlagsSpendNoRequest(t *testing.T) {
 		{"number", []string{"--number", "+1234567890123456", "--platform", "livekit"}},
 		{"platform", []string{"--number", "+14155551234"}},
 		{"platform", []string{"--number", "+14155551234", "--platform", "xai"}},
+		{"direction", []string{"--number", "+14155551234", "--platform", "livekit", "--direction", "sideways"}},
+		{"direction", []string{"--number", "+14155551234", "--platform", "livekit", "--direction", ""}},
+		{"uri", []string{"--number", "+14155551234", "--platform", "livekit", "--uri", "10.0.0.1"}},
+		{"uri", []string{"--number", "+14155551234", "--platform", "livekit", "--uri", ""}},
+		{"uri", []string{"--number", "+14155551234", "--platform", "livekit", "--uri", "host.example.com", "--direction", "outbound"}},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
 			setFakeCreds(t)
