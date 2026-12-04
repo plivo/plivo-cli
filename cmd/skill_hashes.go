@@ -177,6 +177,6 @@ var shippedSkillHashes = map[string][]string{
 		"e734f8b0b6e9dd454e00611c020475869b66863b58ec7d3f179faabe62e8520c",
 	},
 	"plivo-voice-agent": {
-		"fbb7307bcdeeec60c486cfb755a296d6a91ffec7d3f99205fb1a17f786148c90",
+		"36abbd5cae13b7136cff61bbdedd9a26172e57bcb45d2d8b04b6e396010741bf",
 	},
 }

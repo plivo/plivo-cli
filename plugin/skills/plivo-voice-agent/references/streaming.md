@@ -225,9 +225,9 @@ If it cannot allow Plivo, transfer to one of its phone numbers instead.
 
 Only when the user's server controls the call (it serves the answer URL); a platform that answers calls for the user: use one of the other two. The caller's answer URL returns G (`stream-xml.md`): a `<MultiPartyCall role="customer" stayAlone="true" endMpcOnExit="true">` with its own name per call (Add a Participant joins any live MPC of that name) and `statusCallbackEvents="participant-state-changes"`. The server saves the `MemberID` from each `ParticipantJoin`. The agent connects over WebSocket with the same `start`, `media` and `playAudio` messages as on `<Stream>`.
 
-1. **Add the AI agent** when the caller's `ParticipantJoin` arrives, with role `ai-agent`. The CLI's `plivo voice multiparty participant add --role` takes only `agent`, `supervisor` or `customer`, so use `plivo api` (a CLI gap; say so). Preview, then the same with `--yes`:
+1. **Add the AI agent** when the caller's `ParticipantJoin` arrives, with role `ai-agent`. Preview, then the same with `--yes`:
    ```bash
-   plivo api POST /MultiPartyCall/name_<mpc name>/Participant/ --body '{"role":"ai-agent","from":"<+Plivo number>","to":"<any Plivo number on the account>","ai_agent_stream_service_url":"wss://<agent>/stream","ai_agent_stream_content_type":"audio/x-l16;rate=8000"}' --dry-run
+   plivo voice multiparty participant add <mpc name> --role ai-agent --from <+Plivo number> --to <any Plivo number on the account> --ai-agent-stream-service-url wss://<agent>/stream --ai-agent-stream-content-type "audio/x-l16;rate=8000" --dry-run
    ```
    `to` is required but not dialled for an `ai-agent`. Set the content type to what the agent uses on `<Stream>` (default `audio/x-l16;rate=8000`).
 2. **Warm only: hold the caller**, not mute (a muted caller still hears the briefing): `plivo voice multiparty participant hold <mpc name> <caller MemberID>`.

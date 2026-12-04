@@ -30,7 +30,7 @@ The provider sends each call as a SIP INVITE to the app's SIP address. Plivo acc
 No Plivo number is needed: do not rent one for this route (only a later transfer to a phone number needs one, below). The call ends at an app, so the agent runs on Audio Streaming: if Build is not known, say so in one line and do not ask it. Then the Agent question and its check (`streaming.md`), without Try a call; "The app" there gives the app. Readiness: `simulate --xml-only` on the app's answer URL (`streams readiness` needs a Plivo number).
 
 1. **The app's SIP address.** It has the form `sip:<app_id>@app.plivo.com`. Read it from `sip_uri` in `plivo account applications get <app_id> -o json` (the voice agent's app; create it first if needed, `streaming.md` "The app"). In the Plivo console: Voice > Applications shows the `app_id`.
-2. **SIP authentication on the app.** The CLI has no command for it (a CLI gap): use `plivo api` with the fields the docs give, each as a preview, then the same with `--yes` in place of `--dry-run`. Ask:
+2. **SIP authentication on the app.** The CLI has no command to create the IP list or the login (a CLI gap): use `plivo api` with the fields the docs give. Assigning it to the app is `plivo account applications update`. Each as a preview, then the same with `--yes` in place of `--dry-run`. Ask:
 
 | Header | Question | Options |
 |---|---|---|
@@ -40,15 +40,15 @@ No Plivo number is needed: do not rent one for this route (only a later transfer
    ```bash
    plivo api POST /SipAuth/IpAccessControlList/ --body '{"name":"External Provider"}' --dry-run          # returns ip_acl_uuid
    plivo api POST /SipAuth/IpAccessControlList/<ip_acl_uuid>/Entry/ --body '{"ip":"<provider IP>","cidr_prefix":32,"description":"Provider SIP outbound"}' --dry-run
-   plivo api POST /Application/<app_id>/ --body '{"sip_auth_type":"ip_acl","ip_acl_uuid":"<ip_acl_uuid>"}' --dry-run
+   plivo account applications update <app_id> --sip-auth-type ip_acl --ip-acl <ip_acl_uuid> --dry-run
    ```
-   **Username and password (`credential`).** Username 3-64 characters (letters, digits, `.`, `_`, `-`); password 8-128 characters with at least one uppercase letter, one lowercase letter and one digit. The user writes the password into `.env` as `SIP_AUTH_PASSWORD` with an editor (check the name only). The `--dry-run` preview prints the request body, so preview with a placeholder, then send the real one from `.env` with `--yes`; never add `--explain` or `--log-level debug` (they print the body too):
+   **Username and password (`credential`).** Username 3-64 characters (letters, digits, `.`, `_`, `-`); password 8-128 characters with at least one uppercase letter, one lowercase letter and one digit. The user writes the password into `.env` as `SIP_AUTH_PASSWORD` with an editor (check the name only). The `--dry-run` preview, `--explain` and `--log-level debug` print the request body with the password masked; still preview with a placeholder, then send the real one from `.env` with `--yes`:
    ```bash
    plivo api POST /SipAuth/Credential/ --body '{"username":"external-provider","password":"<from .env>"}' --dry-run
    ( set -a; . ./.env; set +a; printf '{"username":"external-provider","password":"%s"}' "$SIP_AUTH_PASSWORD" | plivo api POST /SipAuth/Credential/ --body @- --yes -o json )   # returns credential_uuid
-   plivo api POST /Application/<app_id>/ --body '{"sip_auth_type":"credential","credential_uuid":"<credential_uuid>"}' --dry-run
+   plivo account applications update <app_id> --sip-auth-type credential --credential <credential_uuid> --dry-run
    ```
-   **Shared platform (`ip_acl_and_credential`).** Both of the above, then `sip_auth_type` `ip_acl_and_credential` with both `ip_acl_uuid` and `credential_uuid` on the app. An IP list alone is not enough on carrier-grade NAT or a shared-IP platform.
+   **Shared platform (`ip_acl_and_credential`).** Both of the above, then `--sip-auth-type ip_acl_and_credential` with both `--ip-acl` and `--credential` on the app. An IP list alone is not enough on carrier-grade NAT or a shared-IP platform.
 
    Before each `--yes`, one question covers the group: "Set up SIP login on <app name>? Free; it changes who can send calls to this app." (header SIP setup) · Set it up · Not now. Check: `plivo api GET /Application/<app_id>/ -o json` shows the `sip_auth_type`. The docs' "SIP Authentication" page covers each mode: `plivo docs show voice/concepts/sip-authentication`.
 3. **The provider's side.** Send the user this list for whoever configures the number at the provider. For each call to the external number, their system must:
