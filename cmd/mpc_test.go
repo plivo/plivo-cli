@@ -1,8 +1,10 @@
 package cmd
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 
@@ -97,5 +99,60 @@ func TestMPCEnd_refusesABlankID(t *testing.T) {
 	t.Cleanup(func() { clientForTest = nil })
 	if err, _, _ := execCmd(t, "voice", "multiparty", "end", " ", "--yes"); !strings.Contains(fmt.Sprint(err), "BAD_INPUT") || len(hits()) != 0 {
 		t.Errorf("got %v after %q, want BAD_INPUT before any request", err, hits())
+	}
+}
+
+func sameJSON(a, b string) bool {
+	var x, y map[string]any
+	return json.Unmarshal([]byte(a), &x) == nil && json.Unmarshal([]byte(b), &y) == nil && maps.Equal(x, y)
+}
+
+// An ai-agent add sends each ai_agent_* field only when its flag is set (the
+// headers as one comma-separated string), and every mismatch is refused before
+// the --yes gate and any request.
+func TestMPCPartAdd_aiAgent(t *testing.T) {
+	setFakeCreds(t)
+	srv, hits := startCapturingHTTPServer(t, 200, `{}`)
+	run := func(flags string, extra ...string) (error, string) {
+		args := append(strings.Fields("voice multiparty participant add room --from +14155550100 --to +14155550101 "+flags), extra...)
+		err, _, stderr := execCmd(t, args...)
+		return err, stderr
+	}
+	const ai = "--role ai-agent --ai-agent-stream-service-url wss://a.example/ws "
+	const head = `{"from":"+14155550100","role":"ai-agent","to":"+14155550101","ai_agent_stream_service_url":"`
+	for flags, body := range map[string]string{
+		ai: head + `wss://a.example/ws"}`,
+		"--role AI-Agent --ai-agent-stream-service-url ws://a.example/ws": head + `ws://a.example/ws"}`,
+		"--role customer": `{"from":"+14155550100","role":"customer","to":"+14155550101"}`,
+		ai + "--ai-agent-stream-content-type audio/x-mulaw;rate=8000 --ai-agent-stream-status-callback-url https://a.example/s " +
+			"--ai-agent-stream-status-callback-method get --ai-agent-stream-extra-headers k1=v1 --ai-agent-stream-extra-headers k2=v2": head + `wss://a.example/ws",` +
+			`"ai_agent_stream_content_type":"audio/x-mulaw;rate=8000","ai_agent_stream_extra_headers":"k1=v1,k2=v2",` +
+			`"ai_agent_stream_status_callback_method":"GET","ai_agent_stream_status_callback_url":"https://a.example/s"}`,
+	} {
+		err, stderr := run(flags, "--dry-run")
+		if i := strings.Index(stderr, "{"); err != nil || i < 0 || !sameJSON(stderr[i:], body) {
+			t.Errorf("%s: err %v, printed %q; want %s", flags, err, stderr, body)
+		}
+	}
+
+	clientForTest = &api.Client{BaseURL: srv.URL, AuthID: "MAFAKEFORTEST", AuthToken: "tok", HTTP: srv.Client()}
+	t.Cleanup(func() { clientForTest = nil })
+	for flags, want := range map[string]string{
+		"--role ai-agent": "--ai-agent-stream-service-url: is required",
+		"--role ai-agent --ai-agent-stream-service-url https://a.example": "must be a ws:// or wss:// URL",
+		ai + "--ai-agent-stream-status-callback-method PUT":               "must be GET or POST",
+		ai + "--ai-agent-stream-extra-headers k1":                         "expected key=value",
+		ai + "--ai-agent-stream-extra-headers =v":                         "expected key=value",
+		"--ai-agent-stream-service-url wss://a.example/ws":                "only for --role ai-agent",
+		"--role supervisor --ai-agent-stream-extra-headers k=v":           "only for --role ai-agent",
+	} {
+		var ce *clierr.Error
+		if err, _ := run(flags); !errors.As(err, &ce) || ce.Code != clierr.CodeBadFlag || !strings.Contains(ce.Message, want) {
+			t.Errorf("%s: %v; want BAD_FLAG containing %q", flags, err, want)
+		}
+	}
+	// A valid add still stops at the spend gate.
+	if err, _ := run(ai); err == nil || !strings.Contains(err.Error(), "DESTRUCTIVE_REFUSED") || len(hits()) != 0 {
+		t.Errorf("without --yes: %v, %d request(s)", err, len(hits()))
 	}
 }
