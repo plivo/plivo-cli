@@ -3,6 +3,15 @@ Trunking: the origination URI, the credential or IP access control list, the
 inbound and outbound trunks, the numbers update that routes the number, and
 what to set up on the platform's side. It only reads, and changes nothing.
 
+--direction inbound plans only what takes calls in (the URI, the inbound trunk
+and the route); --direction outbound only what places them (the outbound auth
+and the outbound trunk). The default, both, plans all of it.
+
+--uri <host> puts your own SIP host in the URI step in place of the preset's
+placeholder (LiveKit's <project>.sip.livekit.cloud), so that step runs as
+printed; the preset still adds the port and transport. It takes the values
+`sip uris create --uri` does, and is refused with --direction outbound.
+
 It checks the number first: it must be on this account, with voice enabled.
 An India (+91) number must pass the compliance check `numbers update` runs,
 and the platform must support Indian numbers: Vapi does not. The plan stops at
@@ -18,12 +27,16 @@ Usage:
 
 Examples:
   plivo sip connect plan --number +14155551234 --platform livekit
+  plivo sip connect plan --number +14155551234 --platform livekit --uri my-project.sip.livekit.cloud
+  plivo sip connect plan --number +14155551234 --platform livekit --direction inbound
   plivo sip connect plan --number +14155551234 --platform vapi -o json
 
 Flags:
-  -h, --help              help for plan
-      --number string     number to connect, e.g. +14155551234 (required)
-      --platform string   livekit|elevenlabs|retell|vapi (required)
+      --direction string   inbound|outbound|both: which side of the connection to plan (default "both")
+  -h, --help               help for plan
+      --number string      number to connect, e.g. +14155551234 (required)
+      --platform string    livekit|elevenlabs|retell|vapi (required)
+      --uri string         your SIP host for the URI step, in place of the preset's: host, host:port or host;transport=…
 
 Global Flags:
       --dry-run            preview requests and local changes without sending or writing anything

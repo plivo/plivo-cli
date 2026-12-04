@@ -7,9 +7,12 @@ Flags:
       --answer-method string   GET|POST
       --answer-url string      new answer URL
       --app-name string        new application name
+      --credential string      credential uuid from the SIP Authentication API, POST /SipAuth/Credential/ (not a plivo sip credentials one); with --sip-auth-type credential or ip_acl_and_credential
       --hangup-url string      new hangup URL
   -h, --help                   help for update
+      --ip-acl string          IP access control list uuid from the SIP Authentication API, POST /SipAuth/IpAccessControlList/ (not a plivo sip ip-acl one); with --sip-auth-type ip_acl or ip_acl_and_credential
       --message-url string     new message URL
+      --sip-auth-type string   how the app's SIP calls authenticate: ip_acl|credential|ip_acl_and_credential
 
 Global Flags:
       --dry-run            preview requests and local changes without sending or writing anything

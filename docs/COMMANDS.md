@@ -449,8 +449,11 @@ Flags:
       --answer-method string   GET|POST
       --answer-url string      new answer URL
       --app-name string        new application name
+      --credential string      credential uuid from the SIP Authentication API, POST /SipAuth/Credential/ (not a plivo sip credentials one); with --sip-auth-type credential or ip_acl_and_credential
       --hangup-url string      new hangup URL
+      --ip-acl string          IP access control list uuid from the SIP Authentication API, POST /SipAuth/IpAccessControlList/ (not a plivo sip ip-acl one); with --sip-auth-type ip_acl or ip_acl_and_credential
       --message-url string     new message URL
+      --sip-auth-type string   how the app's SIP calls authenticate: ip_acl|credential|ip_acl_and_credential
 ```
 
 ---
@@ -3017,6 +3020,15 @@ Trunking: the origination URI, the credential or IP access control list, the
 inbound and outbound trunks, the numbers update that routes the number, and
 what to set up on the platform's side. It only reads, and changes nothing.
 
+--direction inbound plans only what takes calls in (the URI, the inbound trunk
+and the route); --direction outbound only what places them (the outbound auth
+and the outbound trunk). The default, both, plans all of it.
+
+--uri <host> puts your own SIP host in the URI step in place of the preset's
+placeholder (LiveKit's <project>.sip.livekit.cloud), so that step runs as
+printed; the preset still adds the port and transport. It takes the values
+`sip uris create --uri` does, and is refused with --direction outbound.
+
 It checks the number first: it must be on this account, with voice enabled.
 An India (+91) number must pass the compliance check `numbers update` runs,
 and the platform must support Indian numbers: Vapi does not. The plan stops at
@@ -3035,14 +3047,18 @@ Examples:
 
 ```
   plivo sip connect plan --number +14155551234 --platform livekit
+  plivo sip connect plan --number +14155551234 --platform livekit --uri my-project.sip.livekit.cloud
+  plivo sip connect plan --number +14155551234 --platform livekit --direction inbound
   plivo sip connect plan --number +14155551234 --platform vapi -o json
 ```
 
 Flags:
 
 ```
-      --number string     number to connect, e.g. +14155551234 (required)
-      --platform string   livekit|elevenlabs|retell|vapi (required)
+      --direction string   inbound|outbound|both: which side of the connection to plan (default "both")
+      --number string      number to connect, e.g. +14155551234 (required)
+      --platform string    livekit|elevenlabs|retell|vapi (required)
+      --uri string         your SIP host for the URI step, in place of the preset's: host, host:port or host;transport=…
 ```
 
 ---
@@ -5148,9 +5164,14 @@ plivo voice multiparty participant add <mpc_uuid_or_name> [flags]
 Flags:
 
 ```
-      --from string   source number for the dial-out (required)
-      --role string   participant role: agent|supervisor|customer (default "agent")
-      --to string     destination number to add (required)
+      --ai-agent-stream-content-type string             ai-agent only: audio content type (API default audio/x-l16;rate=8000)
+      --ai-agent-stream-extra-headers stringArray       ai-agent only: custom header for the agent's WebSocket as key=value (repeatable)
+      --ai-agent-stream-service-url string              ai-agent only: WebSocket URL (ws:// or wss://) the agent's audio streams to (required for ai-agent)
+      --ai-agent-stream-status-callback-method string   ai-agent only: GET|POST (API default POST)
+      --ai-agent-stream-status-callback-url string      ai-agent only: URL that receives the stream's status events
+      --from string                                     source number for the dial-out (required for every role)
+      --role string                                     participant role: agent|supervisor|customer|ai-agent (default "agent")
+      --to string                                       destination number to add (required for every role; for ai-agent Plivo does not dial it, any Plivo number on the account works)
 ```
 
 ---
