@@ -158,20 +158,29 @@ func currentFile(path string) (string, error) {
 
 // currentFolder is the folder digest of the skill folder in the working tree.
 func currentFolder(dir string) (string, error) {
-	files := map[string][]byte{}
+	var paths []string
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
+		if err == nil && !d.IsDir() {
+			paths = append(paths, path)
 		}
-		b, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		rel, err := filepath.Rel(dir, path)
-		files[filepath.ToSlash(rel)] = b
 		return err
 	})
-	return folderDigest(files), err
+	if err != nil {
+		return "", err
+	}
+	files := map[string][]byte{}
+	for _, path := range paths {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return "", err
+		}
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			return "", err
+		}
+		files[filepath.ToSlash(rel)] = b
+	}
+	return folderDigest(files), nil
 }
 
 // folderHistory returns the folder digest of every version of the skill folder

@@ -106,7 +106,7 @@ func writeSkill(s bundledSkill, dir string) error {
 	if err != nil {
 		return fmt.Errorf("create skill directory in %s: %w", parent, err)
 	}
-	defer os.RemoveAll(stage) // nothing is left to remove once the rename has worked
+	defer func() { _ = os.RemoveAll(stage) }() // nothing is left to remove once the rename has worked
 	if err := os.Chmod(stage, 0o755); err != nil {
 		return fmt.Errorf("create skill directory %s: %w", stage, err)
 	}
