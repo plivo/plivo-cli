@@ -492,6 +492,39 @@ func TestAPICmd_POST_dryRunSkipsNetwork(t *testing.T) {
 	}
 }
 
+// The printed copies of the body (--dry-run, --explain, --log-level debug) show
+// credential values as [REDACTED] at any depth and in a form body, and a body
+// that is neither JSON nor a form as it is; the request carries it as given.
+func TestAPICmd_bodyPrintsRedacted(t *testing.T) {
+	setFakeCreds(t)
+	srv, hits := startAPIServer(t, 200, "application/json", `{}`)
+	pointAPIAtTestServer(t, srv)
+	for _, tc := range []struct {
+		body, secret string
+		hidden       bool
+	}{
+		{`{"username":"u1","password":"fake-pw-flat"}`, "fake-pw-flat", true},
+		{`{"a":{"b":{"password":"fake-pw-nested"}}}`, "fake-pw-nested", true},
+		{`{"list":[{"x":1},{"sip_password":"fake-pw-array"}]}`, "fake-pw-array", true},
+		{`username=u1&password=fake-pw-form`, "fake-pw-form", true},
+		{`just text, fake-pw-plain`, "fake-pw-plain", false},
+	} {
+		shows := func(stderr string) bool {
+			return strings.Contains(stderr, tc.secret) != tc.hidden && strings.Contains(stderr, "[REDACTED]") == tc.hidden
+		}
+		before := len(hits())
+		err, _, dry := execCmd(t, "api", "POST", "/SipAuth/Credential/", "--body", tc.body, "--dry-run")
+		if err != nil || len(hits()) != before || !shows(dry) {
+			t.Errorf("%s --dry-run: err %v, %d request(s), printed %q", tc.body, err, len(hits())-before, dry)
+		}
+		err, _, sent := execCmd(t, "api", "POST", "/SipAuth/Credential/", "--body", tc.body, "--yes", "--explain", "--log-level", "debug")
+		got := hits()[before:]
+		if err != nil || len(got) != 1 || got[0].Header.Get("X-Test-Captured-Body") != tc.body || !shows(sent) || strings.Count(sent, "body:") != 2 {
+			t.Errorf("%s --yes --explain --log-level debug: err %v, sent %d request(s), printed %q", tc.body, err, len(got), sent)
+		}
+	}
+}
+
 func TestAPICmd_POST_withYes_callsUpstream(t *testing.T) {
 	setFakeCreds(t)
 	srv, hits := startAPIServer(t, 201, "application/json", `{"api_id":"abc","message_uuid":["uuid-1"]}`)
