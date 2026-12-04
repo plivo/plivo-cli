@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"strconv"
@@ -84,7 +85,17 @@ var (
 	mpcPartAddFrom string
 	mpcPartAddTo   string
 	mpcPartAddRole string
+
+	mpcPartAddAIURL       string
+	mpcPartAddAIType      string
+	mpcPartAddAICallback  string
+	mpcPartAddAIMethod    string
+	mpcPartAddAIExtraHdrs []string
 )
+
+// mpcRoleAIAgent is the role whose audio goes over a WebSocket, set up by the
+// --ai-agent-* flags.
+const mpcRoleAIAgent = "ai-agent"
 
 var mpcPartAddCmd = &cobra.Command{
 	Use:   "add <mpc_uuid_or_name>",
@@ -140,11 +151,17 @@ func init() {
 		ignoredFlag(mpcPartListCmd, f, f == "all", "the API returns every participant at once; drop it")
 	}
 
-	mpcPartAddCmd.Flags().StringVar(&mpcPartAddFrom, "from", "", "source number for the dial-out (required)")
+	af := mpcPartAddCmd.Flags()
+	af.StringVar(&mpcPartAddFrom, "from", "", "source number for the dial-out (required for every role)")
 	_ = mpcPartAddCmd.MarkFlagRequired("from")
-	mpcPartAddCmd.Flags().StringVar(&mpcPartAddTo, "to", "", "destination number to add (required)")
+	af.StringVar(&mpcPartAddTo, "to", "", "destination number to add (required for every role; for ai-agent Plivo does not dial it, any Plivo number on the account works)")
 	_ = mpcPartAddCmd.MarkFlagRequired("to")
-	mpcPartAddCmd.Flags().StringVar(&mpcPartAddRole, "role", "agent", "participant role: agent|supervisor|customer")
+	af.StringVar(&mpcPartAddRole, "role", "agent", "participant role: agent|supervisor|customer|ai-agent")
+	af.StringVar(&mpcPartAddAIURL, "ai-agent-stream-service-url", "", "ai-agent only: WebSocket URL (ws:// or wss://) the agent's audio streams to (required for ai-agent)")
+	af.StringVar(&mpcPartAddAIType, "ai-agent-stream-content-type", "", "ai-agent only: audio content type (API default audio/x-l16;rate=8000)")
+	af.StringVar(&mpcPartAddAICallback, "ai-agent-stream-status-callback-url", "", "ai-agent only: URL that receives the stream's status events")
+	af.StringVar(&mpcPartAddAIMethod, "ai-agent-stream-status-callback-method", "", "ai-agent only: GET|POST (API default POST)")
+	af.StringArrayVar(&mpcPartAddAIExtraHdrs, "ai-agent-stream-extra-headers", nil, "ai-agent only: custom header for the agent's WebSocket as key=value (repeatable)")
 
 	mpcParticipantCmd.AddCommand(mpcPartListCmd, mpcPartAddCmd, mpcPartKickCmd,
 		mpcPartMuteCmd, mpcPartUnmuteCmd, mpcPartHoldCmd, mpcPartUnholdCmd)
@@ -271,8 +288,60 @@ func runMPCPartList(cmd *cobra.Command, args []string) error {
 	return output.Table(os.Stdout, rows)
 }
 
+// mpcPartAddAIFields returns the ai_agent_* fields of a participant add, only
+// those whose flag is set, and refuses a mismatch with the role before any
+// request: an ai-agent needs its WebSocket URL, and the flags mean nothing to
+// another role.
+func mpcPartAddAIFields() (map[string]any, error) {
+	fields := map[string]any{}
+	var given []string
+	for _, f := range []struct{ flag, field, value string }{
+		{"ai-agent-stream-service-url", "ai_agent_stream_service_url", strings.TrimSpace(mpcPartAddAIURL)},
+		{"ai-agent-stream-content-type", "ai_agent_stream_content_type", strings.TrimSpace(mpcPartAddAIType)},
+		{"ai-agent-stream-status-callback-url", "ai_agent_stream_status_callback_url", strings.TrimSpace(mpcPartAddAICallback)},
+		{"ai-agent-stream-status-callback-method", "ai_agent_stream_status_callback_method", strings.ToUpper(strings.TrimSpace(mpcPartAddAIMethod))},
+	} {
+		if f.value != "" {
+			fields[f.field] = f.value
+			given = append(given, "--"+f.flag)
+		}
+	}
+	if len(mpcPartAddAIExtraHdrs) > 0 {
+		for _, kv := range mpcPartAddAIExtraHdrs {
+			if k, _, ok := strings.Cut(kv, "="); !ok || strings.TrimSpace(k) == "" {
+				return nil, clierr.BadFlag("ai-agent-stream-extra-headers", "expected key=value, got "+kv)
+			}
+		}
+		// One comma-separated string, as the call Stream API takes extra_headers.
+		fields["ai_agent_stream_extra_headers"] = strings.Join(mpcPartAddAIExtraHdrs, ",")
+		given = append(given, "--ai-agent-stream-extra-headers")
+	}
+
+	if !strings.EqualFold(strings.TrimSpace(mpcPartAddRole), mpcRoleAIAgent) {
+		if len(given) > 0 {
+			return nil, clierr.BadFlag("role", fmt.Sprintf("is %q, and %s is only for --role %s", mpcPartAddRole, strings.Join(given, ", "), mpcRoleAIAgent))
+		}
+		return nil, nil
+	}
+	u, _ := fields["ai_agent_stream_service_url"].(string)
+	if u == "" {
+		return nil, clierr.BadFlag("ai-agent-stream-service-url", "is required with --role ai-agent")
+	}
+	if lu := strings.ToLower(u); !strings.HasPrefix(lu, "ws://") && !strings.HasPrefix(lu, "wss://") {
+		return nil, clierr.BadFlag("ai-agent-stream-service-url", fmt.Sprintf("must be a ws:// or wss:// URL, got %q", u))
+	}
+	if m, ok := fields["ai_agent_stream_status_callback_method"].(string); ok && m != "GET" && m != "POST" {
+		return nil, clierr.BadFlag("ai-agent-stream-status-callback-method", fmt.Sprintf("must be GET or POST, got %q", mpcPartAddAIMethod))
+	}
+	return fields, nil
+}
+
 func runMPCPartAdd(cmd *cobra.Command, args []string) error {
 	id := args[0]
+	aiFields, err := mpcPartAddAIFields()
+	if err != nil {
+		return err
+	}
 	client, _, err := getClient()
 	if err != nil {
 		return err
@@ -281,6 +350,10 @@ func runMPCPartAdd(cmd *cobra.Command, args []string) error {
 		"from": mpcPartAddFrom,
 		"to":   mpcPartAddTo,
 		"role": mpcPartAddRole,
+	}
+	if aiFields != nil {
+		body["role"] = mpcRoleAIAgent
+		maps.Copy(body, aiFields)
 	}
 
 	proceed, dryRun, gerr := guardSpend(fmt.Sprintf("add participant %s→%s to MPC %s", mpcPartAddFrom, mpcPartAddTo, id))
