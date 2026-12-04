@@ -13,7 +13,11 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var sipConnectNumber, sipConnectPlatform string
+var sipConnectNumber, sipConnectPlatform, sipConnectDirection string
+
+// dirBoth plans both sides of the connection; dirInbound and dirOutbound plan
+// one.
+const dirBoth = "both"
 
 var sipConnectCmd = &cobra.Command{
 	Use:   "connect",
@@ -30,6 +34,10 @@ Trunking: the origination URI, the credential or IP access control list, the
 inbound and outbound trunks, the numbers update that routes the number, and
 what to set up on the platform's side. It only reads, and changes nothing.
 
+--direction inbound plans only what takes calls in (the URI, the inbound trunk
+and the route); --direction outbound only what places them (the outbound auth
+and the outbound trunk). The default, both, plans all of it.
+
 It checks the number first: it must be on this account, with voice enabled.
 An India (+91) number must pass the compliance check ` + "`numbers update`" + ` runs,
 and the platform must support Indian numbers: Vapi does not. The plan stops at
@@ -40,6 +48,7 @@ again without --dry-run to create. -o json returns checks[], requests[] and
 next_actions[]; when a check fails it prints only the error, with checks[]
 under error.context.`,
 	Example: `  plivo sip connect plan --number +14155551234 --platform livekit
+  plivo sip connect plan --number +14155551234 --platform livekit --direction inbound
   plivo sip connect plan --number +14155551234 --platform vapi -o json`,
 	Args: cobra.NoArgs,
 	RunE: runSIPConnectPlan,
@@ -49,6 +58,7 @@ func init() {
 	f := sipConnectPlanCmd.Flags()
 	f.StringVar(&sipConnectNumber, "number", "", "number to connect, e.g. +14155551234 (required)")
 	f.StringVar(&sipConnectPlatform, "platform", "", "livekit|elevenlabs|retell|vapi (required)")
+	f.StringVar(&sipConnectDirection, "direction", dirBoth, "inbound|outbound|both: which side of the connection to plan")
 	markRequiredByHand(sipConnectPlanCmd, "number", "platform")
 	sipConnectCmd.AddCommand(sipConnectPlanCmd)
 	sipCmd.AddCommand(sipConnectCmd)
@@ -77,6 +87,27 @@ type connectPlan struct {
 	Checks      []connectCheck   `json:"checks"`
 	Requests    []connectRequest `json:"requests"`
 	NextActions []string         `json:"next_actions"`
+
+	steps connectSteps
+}
+
+// connectSteps numbers the steps a plan holds, in the order they run. A step
+// the plan leaves out is 0, so every text that names a step reads it from here.
+type connectSteps struct{ uri, auth, inbound, outbound, route int }
+
+// connectStepsFor numbers the steps for a direction: inbound takes the URI, the
+// inbound trunk and the route; outbound takes the auth and the outbound trunk.
+func connectStepsFor(dir string) connectSteps {
+	n := 0
+	next := func(on bool) int {
+		if !on {
+			return 0
+		}
+		n++
+		return n
+	}
+	in, out := dir != dirOutbound, dir != dirInbound
+	return connectSteps{uri: next(in), auth: next(out), inbound: next(in), outbound: next(out), route: next(in)}
 }
 
 func (c *connectPlan) add(name, status, detail string) {
@@ -98,12 +129,21 @@ func runSIPConnectPlan(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
+	directions := []string{dirInbound, dirOutbound, dirBoth}
+	if err := validateEnum("direction", &sipConnectDirection, directions...); err != nil {
+		return err
+	}
+	if sipConnectDirection == "" {
+		return badEnumValue("direction", "", "is empty", directions)
+	}
+	dir := sipConnectDirection
 	client, _, err := getClient()
 	if err != nil {
 		return err
 	}
 
-	plan := connectPlan{Number: "+" + digits, Platform: p.name, Requests: []connectRequest{}, NextActions: []string{}}
+	plan := connectPlan{Number: "+" + digits, Platform: p.name, Requests: []connectRequest{}, NextActions: []string{},
+		steps: connectStepsFor(dir)}
 	if err := plan.check(client, p, digits); err != nil {
 		if effectiveFormat() != output.FormatJSON {
 			if rerr := renderConnectPlan(plan); rerr != nil {
@@ -173,11 +213,17 @@ func (c *connectPlan) check(client *api.Client, p *sipPlatform, digits string) e
 	if strings.Contains(n.Application, "/Zentrunk/Trunk/") {
 		current = "SIP trunk " + n.ResolvedAppID()
 	}
-	if n.ResolvedAppID() == "" {
-		c.add("routing", "info", "not routed; step 5 routes it to the new inbound trunk")
-	} else {
-		c.add("routing", "info", "routed to "+current+"; step 5 takes its calls away from "+current+
-			" and sends them to the new inbound trunk")
+	route := c.steps.route
+	switch {
+	case n.ResolvedAppID() == "" && route != 0:
+		c.add("routing", "info", fmt.Sprintf("not routed; step %d routes it to the new inbound trunk", route))
+	case n.ResolvedAppID() == "":
+		c.add("routing", "info", "not routed")
+	case route != 0:
+		c.add("routing", "info", fmt.Sprintf("routed to %s; step %d takes its calls away from %s and sends them to the new inbound trunk",
+			current, route, current))
+	default:
+		c.add("routing", "info", "routed to "+current)
 	}
 	if !india {
 		return nil
@@ -207,10 +253,12 @@ func (c *connectPlan) check(client *api.Client, p *sipPlatform, digits string) e
 }
 
 // build writes the steps in the order they must run: the URI, the outbound
-// auth, both trunks, then the route. Each reuses the --platform preset, so the
-// plan and the commands can never disagree about a value.
+// auth, both trunks, then the route, less the ones the direction leaves out.
+// Each reuses the --platform preset, so the plan and the commands can never
+// disagree about a value.
 func (c *connectPlan) build(p *sipPlatform, digits string) {
 	const account = "/v1/Account/{auth_id}/"
+	st := c.steps
 	uri := ""
 	switch {
 	case strings.HasPrefix(digits, "91") && p.indiaHost != "":
@@ -219,7 +267,7 @@ func (c *connectPlan) build(p *sipPlatform, digits string) {
 		uri = " --uri " + p.hostExample()
 	}
 	auth := connectRequest{
-		Step: 2, Purpose: "credential your platform signs its outbound calls with",
+		Purpose: "credential your platform signs its outbound calls with",
 		Command: "printf '%s' \"$SIP_PASSWORD\" | plivo sip credentials create --name " + p.name +
 			"-out --username <username> --password-stdin --dry-run",
 		Method: "POST", Path: account + "Zentrunk/Credential/", Returns: "credential_uuid",
@@ -232,52 +280,90 @@ func (c *connectPlan) build(p *sipPlatform, digits string) {
 		authFlag = "--ip-acl <ipacl_uuid>"
 	}
 	trunk := "plivo sip trunks create --name " + p.name + "-%s --direction %s --platform " + p.name + " %s --dry-run"
-	c.Requests = []connectRequest{
-		{Step: 1, Purpose: "origination URI inbound calls are sent to",
+	auth.Step = st.auth
+	// In the order they run; a step the direction leaves out is numbered 0 and dropped.
+	for _, r := range []connectRequest{
+		{Step: st.uri, Purpose: "origination URI inbound calls are sent to",
 			Command: "plivo sip uris create --name " + p.name + "-in --platform " + p.name + uri + " --dry-run",
 			Method:  "POST", Path: account + "Zentrunk/URI/", Returns: "uri_uuid"},
 		auth,
-		{Step: 3, Purpose: "inbound trunk",
+		{Step: st.inbound, Purpose: "inbound trunk",
 			Command: fmt.Sprintf(trunk, "in", dirInbound, "--uri <uri_uuid>"),
 			Method:  "POST", Path: account + "Zentrunk/Trunk/", Returns: "trunk_id"},
-		{Step: 4, Purpose: "outbound trunk; its trunk_domain is what the platform dials",
+		{Step: st.outbound, Purpose: "outbound trunk; its trunk_domain is what the platform dials",
 			Command: fmt.Sprintf(trunk, "out", dirOutbound, authFlag),
 			Method:  "POST", Path: account + "Zentrunk/Trunk/", Returns: "trunk_id"},
-		{Step: 5, Purpose: "route the number to the inbound trunk",
+		{Step: st.route, Purpose: "route the number to the inbound trunk",
 			Command: "plivo numbers update " + digits + " --trunk-id <inbound_trunk_id> --dry-run",
 			Method:  "POST", Path: account + "Number/" + digits + "/"},
+	} {
+		if r.Step != 0 {
+			c.Requests = append(c.Requests, r)
+		}
 	}
 
+	var fill []string
+	if st.uri != 0 {
+		fill = append(fill, "<uri_uuid>")
+	}
+	if st.auth != 0 {
+		fill = append(fill, "<"+auth.Returns+">")
+	}
+	trunkID, source := "", fmt.Sprintf("step %d's output", st.auth)
+	if st.inbound != 0 {
+		fill = append(fill, "<inbound_trunk_id>")
+		trunkID, source = fmt.Sprintf(" (the trunk_id from step %d)", st.inbound), "the earlier steps' output"
+	}
 	c.NextActions = append(c.NextActions,
 		"Run the steps in order: each first as printed, to preview, then again without --dry-run. "+
-			"Fill in <uri_uuid>, <"+auth.Returns+"> and <inbound_trunk_id> (the trunk_id from step 3) from the earlier steps' output.")
-	if p.hostSuffix != "" {
+			"Fill in "+joinAnd(fill)+trunkID+" from "+source+".")
+	if p.hostSuffix != "" && st.uri != 0 {
 		c.NextActions = append(c.NextActions, "<project> is the subdomain of the SIP URI on your "+p.label+" project's settings page.")
 	}
-	if p.outbound == "credential" {
-		c.NextActions = append(c.NextActions, "Step 2 reads the password from $SIP_PASSWORD on stdin: "+
+	if p.outbound == "credential" && st.auth != 0 {
+		c.NextActions = append(c.NextActions, fmt.Sprintf("Step %d reads the password from $SIP_PASSWORD on stdin: "+
 			"set it and pick the <username> your platform will sign in with. Plivo's rules: the username must be "+
 			"5 to 20 characters, containing only alphanumeric characters; the password must be 5 to 20 characters, "+
-			"containing only alphanumeric characters and the special characters `~!@#$%^&*()_+`, with at least one special character.")
+			"containing only alphanumeric characters and the special characters `~!@#$%%^&*()_+`, with at least one special character.", st.auth))
 	}
 	if r := p.region; r != nil {
-		transport := p.uris[0].transport
-		if m := p.match(r.host, "", 0); m != nil {
-			transport = m.transport
+		var parts []string
+		if st.uri != 0 {
+			transport := p.uris[0].transport
+			if m := p.match(r.host, "", 0); m != nil {
+				transport = m.transport
+			}
+			parts = append(parts, fmt.Sprintf("--uri %s to step %d (the preset adds ;transport=%s)", r.host, st.uri, transport))
 		}
-		c.NextActions = append(c.NextActions, fmt.Sprintf("%s %s: add --uri %s to step 1 (the preset adds ;transport=%s) "+
-			"and --ip %s to step 2 in place of the preset's addresses (both from %s's docs).",
-			p.label, r.name, r.host, transport, strings.Join(r.ips, " --ip "), p.label))
+		if st.auth != 0 {
+			parts = append(parts, fmt.Sprintf("--ip %s to step %d in place of the preset's addresses",
+				strings.Join(r.ips, " --ip "), st.auth))
+		}
+		docs := ", from " + p.label + "'s docs"
+		if len(parts) == 2 {
+			docs = " (both from " + p.label + "'s docs)"
+		}
+		if len(parts) > 0 {
+			c.NextActions = append(c.NextActions, fmt.Sprintf("%s %s: add %s%s.", p.label, r.name, strings.Join(parts, " and "), docs))
+		}
 	}
-	if p.secure {
-		c.NextActions = append(c.NextActions, "recommended: add --secure to step 4 (Plivo's "+p.label+
-			" guide uses secure trunking for outbound calls; it is billed per minute).")
+	if p.secure && st.outbound != 0 {
+		c.NextActions = append(c.NextActions, fmt.Sprintf("recommended: add --secure to step %d (Plivo's %s"+
+			" guide uses secure trunking for outbound calls; it is billed per minute).", st.outbound, p.label))
 	}
 	if strings.HasPrefix(digits, "91") {
 		c.NextActions = append(c.NextActions, "India: Indian numbers on "+p.label+" "+p.india)
 	}
 	c.NextActions = append(c.NextActions, p.steps...)
 	c.NextActions = append(c.NextActions, "Plivo's "+p.label+" guide: "+p.guideURL())
+}
+
+// joinAnd writes items as "a", "a and b" or "a, b and c".
+func joinAnd(items []string) string {
+	if len(items) < 2 {
+		return strings.Join(items, "")
+	}
+	return strings.Join(items[:len(items)-1], ", ") + " and " + items[len(items)-1]
 }
 
 func renderConnectPlan(c connectPlan) error {
