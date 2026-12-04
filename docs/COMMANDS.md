@@ -3664,11 +3664,13 @@ Install an agent skill so coding agents auto-load the reference
 
 Install a Plivo agent skill.
 
-A skill is a single-file reference (SKILL.md) written for LLM coding agents.
-They are bundled in the binary, so this writes them out without a network call.
+A skill is a folder written for LLM coding agents: a SKILL.md and, for some
+skills, reference files beside it. They are bundled in the binary, so this
+writes them out without a network call.
 
   agents           build, test and publish Plivo CX agents (AI conversation flows)
   cli              the CLI reference — use `plivo` instead of raw curl
+  voice-agent      put a voice agent on real calls (Audio Streaming or SIP trunking), India and US, to go-live
   audio-streaming  a voice bot on real calls with <Stream>, from setup to go-live
   sip-trunking     connect an AI voice platform over SIP trunking
   tts              turn text into speech with Plivo voices from the CLI
@@ -3677,22 +3679,23 @@ They are bundled in the binary, so this writes them out without a network call.
   all              every listed skill
 
 With no argument, installs the CLI skill (unchanged from previous releases).
-Each skill lands at ~/.claude/skills/<skill>/SKILL.md by default, where Claude
-Code and Cursor read skills; --agent codex installs into ~/.agents/skills, where
-Codex reads them. Use --dir to target another agent's skills directory, or
---print to write the content to stdout so any other tool can capture it; both
-act on a single skill.
+Each skill lands at ~/.claude/skills/<skill>/ by default, where Claude Code and
+Cursor read skills; --agent codex installs into ~/.agents/skills, where Codex
+reads them. Use --dir to target another agent's skills directory, or --print to
+write the content to stdout so any other tool can capture it (a skill with
+reference files prints each under a "=== <skill>/<file> ===" header); both act on
+a single skill. Files you add to an installed skill folder are left alone.
 
 --project installs into the git repository you are in instead, at
 <repo>/.claude/skills/<skill>/SKILL.md, so everyone who clones it gets the
 skill.
 
-An installed copy that matches no released version holds someone's edits, so
-it is kept unless you pass --force, as `plivo skill update` does. A retired
+An installed file that matches no released version holds someone's edits, so
+the skill is kept unless you pass --force, as `plivo skill update` does. A retired
 skill that an install replaces keeps its file, renamed SKILL.md.retired.
 
 ```
-plivo skill install [agents|cli|audio-streaming|sip-trunking|tts|voice-xml|call-forwarding|all] [flags]
+plivo skill install [agents|cli|voice-agent|audio-streaming|sip-trunking|tts|voice-xml|call-forwarding|all] [flags]
 ```
 
 Examples:
@@ -3700,6 +3703,7 @@ Examples:
 ```
   plivo skill install                    # CLI skill -> ~/.claude/skills/plivo-cli/
   plivo skill install agents             # -> ~/.claude/skills/plivo-cx-agents/
+  plivo skill install voice-agent        # -> ~/.claude/skills/plivo-voice-agent/
   plivo skill install audio-streaming    # -> ~/.claude/skills/plivo-audio-streaming/
   plivo skill install tts                # -> ~/.claude/skills/plivo-tts/
   plivo skill install voice-xml          # -> ~/.claude/skills/plivo-voice-xml/

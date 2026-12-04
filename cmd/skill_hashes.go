@@ -2,8 +2,8 @@
 
 package cmd
 
-// shippedSkillHashes lists, per install folder, the sha256 of every SKILL.md
-// version that has been on main, plus the bundled one (CRLF read as LF).
+// shippedSkillHashes lists, per install folder, the digest of every version of
+// the skill that has been on main, plus the bundled one (CRLF read as LF).
 var shippedSkillHashes = map[string][]string{
 	"plivo-cx-agents": {
 		"0844f4fbc81b4a46c81b40613ffcf74879a35e7dc6d30a95733fdcc425325b44",
@@ -175,5 +175,8 @@ var shippedSkillHashes = map[string][]string{
 		"b75a2952924cdde24bb9b094bd05643e72e9a35f4a67507bd16a4128dcb5ac3f",
 		"bc3433a2f77b22aad4b4a16779ac55452ced76eb0e313a6a38a8362240a39227",
 		"e734f8b0b6e9dd454e00611c020475869b66863b58ec7d3f179faabe62e8520c",
+	},
+	"plivo-voice-agent": {
+		"fbb7307bcdeeec60c486cfb755a296d6a91ffec7d3f99205fb1a17f786148c90",
 	},
 }
