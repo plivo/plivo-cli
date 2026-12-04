@@ -119,8 +119,8 @@ func init() {
 	applicationUpdateCmd.Flags().StringVar(&appUpdateHangupURL, "hangup-url", "", "new hangup URL")
 	applicationUpdateCmd.Flags().StringVar(&appUpdateMessageURL, "message-url", "", "new message URL")
 	applicationUpdateCmd.Flags().StringVar(&appUpdateSIPAuthType, "sip-auth-type", "", "how the app's SIP calls authenticate: "+oneOf(appSIPAuthTypes))
-	applicationUpdateCmd.Flags().StringVar(&appUpdateIPACL, "ip-acl", "", "IP access control list uuid, from plivo sip ip-acl (with --sip-auth-type ip_acl or ip_acl_and_credential)")
-	applicationUpdateCmd.Flags().StringVar(&appUpdateCredential, "credential", "", "credential uuid, from plivo sip credentials (with --sip-auth-type credential or ip_acl_and_credential)")
+	applicationUpdateCmd.Flags().StringVar(&appUpdateIPACL, "ip-acl", "", "IP access control list uuid from the SIP Authentication API, POST /SipAuth/IpAccessControlList/ (not a plivo sip ip-acl one); with --sip-auth-type ip_acl or ip_acl_and_credential")
+	applicationUpdateCmd.Flags().StringVar(&appUpdateCredential, "credential", "", "credential uuid from the SIP Authentication API, POST /SipAuth/Credential/ (not a plivo sip credentials one); with --sip-auth-type credential or ip_acl_and_credential")
 
 	applicationDeleteCmd.Flags().BoolVar(&appDeleteCascade, "cascade", true, "delete the app's endpoints too; --cascade=false keeps them")
 	applicationDeleteCmd.Flags().StringVar(&appDeleteNewEndpointApp, "new-endpoint-application", "", "with --cascade=false, the app_id the endpoints move to")
