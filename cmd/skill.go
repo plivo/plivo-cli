@@ -24,28 +24,41 @@ import (
 // installs into under the agent skills root, and doubles as the selector a user
 // types (`plivo skill install cli`).
 type bundledSkill struct {
-	selector string // what the user types
-	dirName  string // ~/.claude/skills/<dirName>/SKILL.md
-	content  string
+	selector string            // what the user types
+	dirName  string            // ~/.claude/skills/<dirName>/SKILL.md
+	files    map[string]string // every file of the skill, by slash path inside its folder; SKILL.md is always there
 	summary  string
 	replaces []string // skill directories from earlier releases that this skill supersedes
+}
+
+// skillMD is the skill's SKILL.md, the file an agent loads.
+func (s bundledSkill) skillMD() string { return s.files[skillFileName] }
+
+// skillFiles loads the embedded folder of one skill. A broken embed is a build
+// defect, which the skills package tests catch, so it stops the binary here.
+func skillFiles(dir string) map[string]string {
+	files, err := skills.Files(dir)
+	if err != nil {
+		panic(err)
+	}
+	return files
 }
 
 // bundledSkills is listed in this order, the CX agents skill first. Bare
 // `plivo skill install` still installs defaultSkillSelector, as it always has.
 var bundledSkills = []bundledSkill{
-	{selector: "agents", dirName: "plivo-cx-agents", content: skills.CXAgents, summary: "build, test and publish Plivo CX agents (AI conversation flows)"},
+	{selector: "agents", dirName: "plivo-cx-agents", files: skillFiles("plivo-cx-agents"), summary: "build, test and publish Plivo CX agents (AI conversation flows)"},
 	{
 		selector: "cli",
 		dirName:  "plivo-cli",
-		content:  skills.CLI,
+		files:    skillFiles("plivo-cli"),
 		summary:  "the CLI reference — use `plivo` instead of raw curl",
 	},
-	{selector: "audio-streaming", dirName: "plivo-audio-streaming", content: skills.AudioStreaming, summary: "a voice bot on real calls with <Stream>, from setup to go-live", replaces: []string{"plivo-first-agent"}},
-	{selector: "sip-trunking", dirName: "plivo-sip-trunking", content: skills.SIPTrunking, summary: "connect an AI voice platform over SIP trunking"},
-	{selector: "tts", dirName: "plivo-tts", content: skills.TTS, summary: "turn text into speech with Plivo voices from the CLI"},
-	{selector: "voice-xml", dirName: "plivo-voice-xml", content: skills.VoiceXML, summary: "write and fix Plivo Voice XML"},
-	{selector: "call-forwarding", dirName: "plivo-call-forwarding", content: skills.CallForwarding, summary: "debug forwarded calls, into Plivo or out of it"},
+	{selector: "audio-streaming", dirName: "plivo-audio-streaming", files: skillFiles("plivo-audio-streaming"), summary: "a voice bot on real calls with <Stream>, from setup to go-live", replaces: []string{"plivo-first-agent"}},
+	{selector: "sip-trunking", dirName: "plivo-sip-trunking", files: skillFiles("plivo-sip-trunking"), summary: "connect an AI voice platform over SIP trunking"},
+	{selector: "tts", dirName: "plivo-tts", files: skillFiles("plivo-tts"), summary: "turn text into speech with Plivo voices from the CLI"},
+	{selector: "voice-xml", dirName: "plivo-voice-xml", files: skillFiles("plivo-voice-xml"), summary: "write and fix Plivo Voice XML"},
+	{selector: "call-forwarding", dirName: "plivo-call-forwarding", files: skillFiles("plivo-call-forwarding"), summary: "debug forwarded calls, into Plivo or out of it"},
 }
 
 // defaultSkillSelector is the skill bare `plivo skill install` writes.
@@ -241,7 +254,7 @@ func runSkillInstall(cmd *cobra.Command, args []string) error {
 
 	// --print emits the skill to stdout; ignores --dir / --project / --dry-run.
 	if skillPrint {
-		_, err := fmt.Fprint(os.Stdout, s.content)
+		_, err := fmt.Fprint(os.Stdout, s.skillMD())
 		return err
 	}
 
@@ -426,7 +439,7 @@ func skillStateAt(s bundledSkill, path string) string {
 	if err != nil {
 		return skillStateAbsent
 	}
-	if skillDigest(b) != skillDigest([]byte(s.content)) {
+	if skillDigest(b) != skillDigest([]byte(s.skillMD())) {
 		return skillStateStale
 	}
 	return skillStateCurrent
@@ -459,7 +472,7 @@ func installSkill(s bundledSkill, root string) (kept string, err error) {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return "", clierr.Wrap(fmt.Errorf("create skill directory %s: %w", dir, err))
 		}
-		if err := os.WriteFile(dest, []byte(s.content), 0o644); err != nil {
+		if err := os.WriteFile(dest, []byte(s.skillMD()), 0o644); err != nil {
 			return "", clierr.Wrap(fmt.Errorf("write skill to %s: %w", dest, err))
 		}
 		fmt.Fprintf(os.Stderr, "Installed skill: %s\n", dest)
@@ -636,10 +649,10 @@ func runSkillUpdate(cmd *cobra.Command, _ []string) error {
 				}
 				seen[resolved] = true
 			}
-			row := skillUpdateRow{Selector: s.selector, Path: path, OldLines: lineCount(b), NewLines: lineCount([]byte(s.content))}
+			row := skillUpdateRow{Selector: s.selector, Path: path, OldLines: lineCount(b), NewLines: lineCount([]byte(s.skillMD()))}
 			have := skillDigest(b)
 			switch {
-			case have == skillDigest([]byte(s.content)):
+			case have == skillDigest([]byte(s.skillMD())):
 				row.Result = "up_to_date"
 			case !skillForce && skillEdited(s, b):
 				row.Result = "kept"
@@ -649,7 +662,7 @@ func runSkillUpdate(cmd *cobra.Command, _ []string) error {
 			case dryRunFlag:
 				row.Result = "would_update"
 			default:
-				if err := os.WriteFile(path, []byte(s.content), 0o644); err != nil {
+				if err := os.WriteFile(path, []byte(s.skillMD()), 0o644); err != nil {
 					return clierr.Wrap(fmt.Errorf("write skill to %s: %w", path, err))
 				}
 				row.Result = "updated"
@@ -722,7 +735,7 @@ func retiredSkillRows(s bundledSkill, root string, isHome bool) []skillUpdateRow
 // bundled version nor one a release shipped, and so holds someone's edits.
 func skillEdited(s bundledSkill, b []byte) bool {
 	have := skillDigest(b)
-	return have != skillDigest([]byte(s.content)) && !slices.Contains(shippedSkillHashes[s.dirName], have)
+	return have != skillDigest([]byte(s.skillMD())) && !slices.Contains(shippedSkillHashes[s.dirName], have)
 }
 
 // skillDigest is the sha256 of a SKILL.md with CRLF read as LF, so a copy a
