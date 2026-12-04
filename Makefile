@@ -93,9 +93,9 @@ docs: ## Regenerate the command reference (docs/COMMANDS.md)
 skill-hashes: ## Regenerate cmd/skill_hashes.go after a SKILL.md change (git fetch origin first)
 	go run ./tools/skillhashes -o cmd/skill_hashes.go
 
-plugin-skills: ## Copy skills/plivo-*/SKILL.md (the source) into plugin/skills and antigravity/plivo/skills after a SKILL.md change
+plugin-skills: ## Copy the skill folders in skills/plivo-* (the source) into plugin/skills and antigravity/plivo/skills after a skill change
 	@for s in skills/plivo-*/; do n=$$(basename $$s); \
-	  for d in plugin/skills antigravity/plivo/skills; do mkdir -p $$d/$$n && cp $$s/SKILL.md $$d/$$n/SKILL.md; done; done
+	  for d in plugin/skills antigravity/plivo/skills; do mkdir -p $$d/$$n && rsync -a --delete $$s $$d/$$n/; done; done
 
 clean: ## Remove build artefacts
 	rm -f $(BINARY)

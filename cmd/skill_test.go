@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1031,24 +1032,44 @@ func TestSkillUpdate_reportsARetiredSkillInTheProject(t *testing.T) {
 	}
 }
 
-// skills/ holds the bundled skills (the source). The plugin in plugin/ and the
-// Antigravity plugin in antigravity/plivo/ ship copies of them, refreshed by
-// `make plugin-skills`.
+// The folders `make plugin-skills` writes must hold every shipped file as it is,
+// and nothing else: a file left over from an older version of a skill would
+// ship in the plugins.
 func TestPluginSkillsMatchBundled(t *testing.T) {
-	dir := filepath.Join("..", "plugin", "skills")
-	for _, s := range bundledSkills {
-		got, err := os.ReadFile(filepath.Join(dir, s.dirName, "SKILL.md"))
-		if err != nil || string(got) != s.skillMD() {
-			t.Errorf("plugin/skills/%s/SKILL.md is not the bundled skill: run `make plugin-skills`", s.dirName)
-		}
-		if got, err := os.ReadFile(filepath.Join("..", "skills", s.dirName, "SKILL.md")); err != nil || string(got) != s.skillMD() {
-			t.Errorf("skills/%s/SKILL.md is not the bundled skill: run `make plugin-skills`", s.dirName)
-		}
-		if got, err := os.ReadFile(filepath.Join("..", "antigravity", "plivo", "skills", s.dirName, "SKILL.md")); err != nil || string(got) != s.skillMD() {
-			t.Errorf("antigravity/plivo/skills/%s/SKILL.md is not the bundled skill: run `make plugin-skills`", s.dirName)
-		}
+	copies := []string{
+		filepath.Join("..", "skills"),
+		filepath.Join("..", "plugin", "skills"),
+		filepath.Join("..", "antigravity", "plivo", "skills"),
 	}
-	if entries, _ := os.ReadDir(dir); len(entries) != len(bundledSkills) {
-		t.Errorf("plugin/skills has %d skills, want the %d bundled ones", len(entries), len(bundledSkills))
+	for _, root := range copies {
+		for _, s := range bundledSkills {
+			dir := filepath.Join(root, s.dirName)
+			onDisk := map[string]bool{}
+			err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+				if err != nil || d.IsDir() {
+					return err
+				}
+				rel, err := filepath.Rel(dir, path)
+				onDisk[filepath.ToSlash(rel)] = true
+				return err
+			})
+			if err != nil {
+				t.Errorf("%s: %v: run `make plugin-skills`", dir, err)
+				continue
+			}
+			for rel, want := range s.files {
+				if got, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel))); err != nil || string(got) != want {
+					t.Errorf("%s/%s is not the bundled file: run `make plugin-skills`", dir, rel)
+				}
+			}
+			for rel := range onDisk {
+				if _, ok := s.files[rel]; !ok {
+					t.Errorf("%s/%s is not a bundled file: run `make plugin-skills`", dir, rel)
+				}
+			}
+		}
+		if entries, _ := os.ReadDir(root); root != copies[0] && len(entries) != len(bundledSkills) {
+			t.Errorf("%s has %d skills, want the %d bundled ones", root, len(entries), len(bundledSkills))
+		}
 	}
 }
