@@ -8,14 +8,16 @@
 #
 #   (full URL: https://raw.githubusercontent.com/plivo/plivo-cli/main/skills.sh)
 #
-# Fetches SKILL.md — a single-file reference written for LLM coding agents — and
-# drops it where the agent auto-loads it. If you already have the binary,
-# `plivo skill install [agents|cli|audio-streaming|sip-trunking|tts|voice-xml|call-forwarding|all]`
+# Fetches a skill — a SKILL.md written for LLM coding agents, and for some skills
+# the reference files beside it — and drops it where the agent auto-loads it. If
+# you already have the binary,
+# `plivo skill install [agents|cli|voice-agent|audio-streaming|sip-trunking|tts|voice-xml|call-forwarding|all]`
 # does the same thing offline.
 #
 # Available skills:
 #   agents            build, test and publish Plivo CX agents (AI conversation flows)
 #   cli               use the `plivo` CLI instead of raw curl
+#   voice-agent       put a voice agent on real calls (Audio Streaming or SIP trunking), to go-live
 #   audio-streaming   a voice bot on real calls with <Stream>, from setup to go-live
 #   sip-trunking      connect an AI voice platform over SIP trunking
 #   tts               turn text into speech with Plivo voices from the CLI
@@ -26,7 +28,7 @@
 # WSL / Git Bash). Requires the repo to be public.
 #
 # Env overrides:
-#   PLIVO_SKILL_DIR   where to drop SKILL.md
+#   PLIVO_SKILL_DIR   where to drop the skill folder
 #                     (default: ~/.claude/skills/<skill> — Claude Code.
 #                      Point it at another agent's skills directory to install
 #                      there instead. Only valid when installing ONE skill.)
@@ -39,6 +41,7 @@ RAW="https://raw.githubusercontent.com/${REPO}/main"
 # Each entry is "selector:source-dir:install-dir".
 AGENTS_SKILL="agents:skills/plivo-cx-agents:plivo-cx-agents"
 CLI_SKILL="cli:skills/plivo-cli:plivo-cli"
+VOICE_AGENT_SKILL="voice-agent:skills/plivo-voice-agent:plivo-voice-agent"
 STREAM_SKILL="audio-streaming:skills/plivo-audio-streaming:plivo-audio-streaming"
 SIP_SKILL="sip-trunking:skills/plivo-sip-trunking:plivo-sip-trunking"
 TTS_SKILL="tts:skills/plivo-tts:plivo-tts"
@@ -48,15 +51,16 @@ CF_SKILL="call-forwarding:skills/plivo-call-forwarding:plivo-call-forwarding"
 case "${1:-cli}" in
   agents)          WANTED="$AGENTS_SKILL" ;;
   cli)             WANTED="$CLI_SKILL" ;;
+  voice-agent)     WANTED="$VOICE_AGENT_SKILL" ;;
   audio-streaming) WANTED="$STREAM_SKILL" ;;
   sip-trunking)    WANTED="$SIP_SKILL" ;;
   tts)             WANTED="$TTS_SKILL" ;;
   voice-xml)       WANTED="$XML_SKILL" ;;
   call-forwarding) WANTED="$CF_SKILL" ;;
-  all)             WANTED="$AGENTS_SKILL $CLI_SKILL $STREAM_SKILL $SIP_SKILL $TTS_SKILL $XML_SKILL $CF_SKILL" ;;
+  all)             WANTED="$AGENTS_SKILL $CLI_SKILL $VOICE_AGENT_SKILL $STREAM_SKILL $SIP_SKILL $TTS_SKILL $XML_SKILL $CF_SKILL" ;;
   *)
     echo "✗ Unknown skill: $1" >&2
-    echo "  Available: agents, cli, audio-streaming, sip-trunking, tts, voice-xml, call-forwarding, all" >&2
+    echo "  Available: agents, cli, voice-agent, audio-streaming, sip-trunking, tts, voice-xml, call-forwarding, all" >&2
     exit 1
     ;;
 esac
@@ -67,38 +71,59 @@ if [ -n "${PLIVO_SKILL_DIR:-}" ] && [ "${1:-cli}" = "all" ]; then
   exit 1
 fi
 
+# The files of a skill, relative to its folder. A skill with reference files
+# lists them here; TestSkillsShFileLists checks the lists against skills/.
+files_of() {
+  case "$1" in
+    plivo-voice-agent)
+      echo "SKILL.md references/debugging.md references/external-numbers.md references/go-live.md references/india.md references/setup.md references/sip.md references/stream-xml.md references/streaming.md" ;;
+    *) echo "SKILL.md" ;;
+  esac
+}
+
 # ─── Download + install each ─────────────────────────────────────────────────
-# Stage in a temp file so a failed/partial download never clobbers an existing
-# install.
+# Download every file of a skill into a temp folder first, so a failed or
+# partial download never clobbers an existing install, then move them into
+# place, SKILL.md last. Files already in the skill folder that the skill does
+# not ship are left alone.
 INSTALLED=""
 for entry in $WANTED; do
   SELECTOR=$(echo "$entry" | cut -d: -f1)
   SRC_DIR=$(echo "$entry" | cut -d: -f2)
   DEST_NAME=$(echo "$entry" | cut -d: -f3)
 
-  SRC_URL="${RAW}/${SRC_DIR}/SKILL.md"
+  FILES=$(files_of "$DEST_NAME")
   SKILL_DIR="${PLIVO_SKILL_DIR:-$HOME/.claude/skills/$DEST_NAME}"
   TARGET="${SKILL_DIR}/SKILL.md"
 
   echo "→ Downloading ${SELECTOR} skill..."
-  TMP=$(mktemp)
-  trap 'rm -f "$TMP"' EXIT
+  STAGE=$(mktemp -d)
+  trap 'rm -rf "$STAGE"' EXIT
 
-  if ! curl -fsSL -o "$TMP" "$SRC_URL"; then
-    echo "✗ Download failed: $SRC_URL" >&2
-    echo "  Check your connection and that the repo is reachable." >&2
-    exit 1
-  fi
+  for f in $FILES; do
+    SRC_URL="${RAW}/${SRC_DIR}/${f}"
+    mkdir -p "$STAGE/$(dirname "$f")"
+    if ! curl -fsSL -o "$STAGE/$f" "$SRC_URL"; then
+      echo "✗ Download failed: $SRC_URL" >&2
+      echo "  Check your connection and that the repo is reachable." >&2
+      exit 1
+    fi
+    # Guard against a 200-with-empty-body or an HTML error page slipping through.
+    if [ ! -s "$STAGE/$f" ]; then
+      echo "✗ Downloaded skill is empty: $SRC_URL" >&2
+      exit 1
+    fi
+  done
 
-  # Guard against a 200-with-empty-body or an HTML error page slipping through.
-  if [ ! -s "$TMP" ]; then
-    echo "✗ Downloaded skill is empty: $SRC_URL" >&2
-    exit 1
-  fi
-
-  echo "→ Installing to ${TARGET}..."
+  echo "→ Installing to ${SKILL_DIR}..."
   mkdir -p "$SKILL_DIR"
-  mv "$TMP" "$TARGET"
+  for f in $FILES; do
+    [ "$f" = "SKILL.md" ] && continue
+    mkdir -p "$SKILL_DIR/$(dirname "$f")"
+    mv "$STAGE/$f" "$SKILL_DIR/$f"
+  done
+  mv "$STAGE/SKILL.md" "$TARGET"
+  rm -rf "$STAGE"
   trap - EXIT
   INSTALLED="${INSTALLED}  ${TARGET}
 "

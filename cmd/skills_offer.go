@@ -170,7 +170,7 @@ func drainLines(lines <-chan string) bool {
 // the version this binary bundles.
 func skillsCurrentIn(root string) bool {
 	for _, s := range bundledSkills {
-		if skillStateAt(s, filepath.Join(root, s.dirName, skillFileName)) != skillStateCurrent {
+		if skillStateIn(s, filepath.Join(root, s.dirName)) != skillStateCurrent {
 			return false
 		}
 	}

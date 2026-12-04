@@ -47,13 +47,13 @@ func staleListEnvelopeErrors(md string) []string {
 // contain the word "list", and they legitimately address `.data` directly
 // since only list responses nest rows under `objects`.
 func TestSkillMDListExamples_useObjectsEnvelope(t *testing.T) {
-	matches := listJQLine.FindAllStringSubmatch(CLI, -1)
+	matches := listJQLine.FindAllStringSubmatch(skillMD(t, "plivo-cli"), -1)
 	if len(matches) == 0 {
 		t.Fatal("found no `plivo ... list ... | jq '...'` example in SKILL.md; " +
 			"either the file lost its examples or this test's detection regex is " +
 			"out of sync with the file's format — check both before assuming it's fine")
 	}
-	for _, errMsg := range staleListEnvelopeErrors(CLI) {
+	for _, errMsg := range staleListEnvelopeErrors(skillMD(t, "plivo-cli")) {
 		t.Error(errMsg)
 	}
 }

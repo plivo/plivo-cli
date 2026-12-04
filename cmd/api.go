@@ -15,6 +15,7 @@ import (
 	"github.com/plivo/plivo-cli/internal/api"
 	"github.com/plivo/plivo-cli/internal/clierr"
 	"github.com/plivo/plivo-cli/internal/output"
+	"github.com/plivo/plivo-cli/internal/redact"
 	"github.com/plivo/plivo-cli/internal/version"
 	"github.com/spf13/cobra"
 )
@@ -173,21 +174,25 @@ func runAPI(cmd *cobra.Command, args []string) error {
 		fullURL = fullURL + sep + q.Encode()
 	}
 
+	// What is printed is redacted, like every other body the CLI shows; what is
+	// sent below is bodyBytes as given.
+	shown := redact.Body(bodyBytes)
+
 	if explainFlag {
 		fmt.Fprintf(os.Stderr, "Will %s %s\n", method, fullURL)
-		if len(bodyBytes) > 0 {
-			fmt.Fprintf(os.Stderr, "  body: %s\n", string(bodyBytes))
+		if len(shown) > 0 {
+			fmt.Fprintf(os.Stderr, "  body: %s\n", string(shown))
 		}
 	}
 
 	if dryRun {
 		fmt.Fprintf(os.Stderr, "[dry-run] %s %s\n", method, fullURL)
-		if len(bodyBytes) > 0 {
+		if len(shown) > 0 {
 			var pretty bytes.Buffer
-			if json.Indent(&pretty, bodyBytes, "  ", "  ") == nil {
+			if json.Indent(&pretty, shown, "  ", "  ") == nil {
 				fmt.Fprintf(os.Stderr, "  body:\n  %s\n", pretty.String())
 			} else {
-				fmt.Fprintf(os.Stderr, "  body: %s\n", string(bodyBytes))
+				fmt.Fprintf(os.Stderr, "  body: %s\n", string(shown))
 			}
 		}
 		return nil
@@ -195,8 +200,8 @@ func runAPI(cmd *cobra.Command, args []string) error {
 
 	if logLevel == "debug" {
 		fmt.Fprintf(os.Stderr, "[%s] %s\n", method, fullURL)
-		if len(bodyBytes) > 0 {
-			fmt.Fprintf(os.Stderr, "  body: %s\n", string(bodyBytes))
+		if len(shown) > 0 {
+			fmt.Fprintf(os.Stderr, "  body: %s\n", string(shown))
 		}
 	}
 

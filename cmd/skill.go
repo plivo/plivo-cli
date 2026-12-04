@@ -2,8 +2,6 @@ package cmd
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -24,29 +22,49 @@ import (
 // installs into under the agent skills root, and doubles as the selector a user
 // types (`plivo skill install cli`).
 type bundledSkill struct {
-	selector string // what the user types
-	dirName  string // ~/.claude/skills/<dirName>/SKILL.md
-	content  string
+	selector string            // what the user types
+	dirName  string            // ~/.claude/skills/<dirName>/SKILL.md
+	files    map[string]string // every file of the skill, by slash path inside its folder; SKILL.md is always there
 	summary  string
 	replaces []string // skill directories from earlier releases that this skill supersedes
 }
 
+// skillMD is the skill's SKILL.md, the file an agent loads.
+func (s bundledSkill) skillMD() string { return s.files[skillFileName] }
+
+// withFiles loads the embedded folder of each skill. A broken embed is a build
+// defect, which the skills package tests catch, so it stops the binary here.
+func withFiles(list []bundledSkill) []bundledSkill {
+	for i := range list {
+		files, err := skills.Files(list[i].dirName)
+		if err != nil {
+			panic(err)
+		}
+		list[i].files = files
+	}
+	return list
+}
+
 // bundledSkills is listed in this order, the CX agents skill first. Bare
 // `plivo skill install` still installs defaultSkillSelector, as it always has.
-var bundledSkills = []bundledSkill{
-	{selector: "agents", dirName: "plivo-cx-agents", content: skills.CXAgents, summary: "build, test and publish Plivo CX agents (AI conversation flows)"},
+var bundledSkills = withFiles([]bundledSkill{
+	{selector: "agents", dirName: "plivo-cx-agents", summary: "build, test and publish Plivo CX agents (AI conversation flows)"},
 	{
 		selector: "cli",
 		dirName:  "plivo-cli",
-		content:  skills.CLI,
 		summary:  "the CLI reference — use `plivo` instead of raw curl",
 	},
-	{selector: "audio-streaming", dirName: "plivo-audio-streaming", content: skills.AudioStreaming, summary: "a voice bot on real calls with <Stream>, from setup to go-live", replaces: []string{"plivo-first-agent"}},
-	{selector: "sip-trunking", dirName: "plivo-sip-trunking", content: skills.SIPTrunking, summary: "connect an AI voice platform over SIP trunking"},
-	{selector: "tts", dirName: "plivo-tts", content: skills.TTS, summary: "turn text into speech with Plivo voices from the CLI"},
-	{selector: "voice-xml", dirName: "plivo-voice-xml", content: skills.VoiceXML, summary: "write and fix Plivo Voice XML"},
-	{selector: "call-forwarding", dirName: "plivo-call-forwarding", content: skills.CallForwarding, summary: "debug forwarded calls, into Plivo or out of it"},
-}
+	{
+		selector: "voice-agent",
+		dirName:  "plivo-voice-agent",
+		summary:  "put a voice agent on real calls (Audio Streaming or SIP trunking), India and US, to go-live",
+	},
+	{selector: "audio-streaming", dirName: "plivo-audio-streaming", summary: "a voice bot on real calls with <Stream>, from setup to go-live", replaces: []string{"plivo-first-agent"}},
+	{selector: "sip-trunking", dirName: "plivo-sip-trunking", summary: "connect an AI voice platform over SIP trunking"},
+	{selector: "tts", dirName: "plivo-tts", summary: "turn text into speech with Plivo voices from the CLI"},
+	{selector: "voice-xml", dirName: "plivo-voice-xml", summary: "write and fix Plivo Voice XML"},
+	{selector: "call-forwarding", dirName: "plivo-call-forwarding", summary: "debug forwarded calls, into Plivo or out of it"},
+})
 
 // defaultSkillSelector is the skill bare `plivo skill install` writes.
 const defaultSkillSelector = "cli"
@@ -101,15 +119,17 @@ var skillCmd = &cobra.Command{
 // skillInstallCmd writes the embedded SKILL.md into the agent skills directory
 // (default ~/.claude/skills/plivo-cli; override with --dir, or --print to stdout).
 var skillInstallCmd = &cobra.Command{
-	Use:   "install [agents|cli|audio-streaming|sip-trunking|tts|voice-xml|call-forwarding|all]",
+	Use:   "install [agents|cli|voice-agent|audio-streaming|sip-trunking|tts|voice-xml|call-forwarding|all]",
 	Short: "Install an agent skill so coding agents auto-load the reference",
 	Long: `Install a Plivo agent skill.
 
-A skill is a single-file reference (SKILL.md) written for LLM coding agents.
-They are bundled in the binary, so this writes them out without a network call.
+A skill is a folder written for LLM coding agents: a SKILL.md and, for some
+skills, reference files beside it. They are bundled in the binary, so this
+writes them out without a network call.
 
   agents           build, test and publish Plivo CX agents (AI conversation flows)
   cli              the CLI reference — use ` + "`plivo`" + ` instead of raw curl
+  voice-agent      put a voice agent on real calls (Audio Streaming or SIP trunking), India and US, to go-live
   audio-streaming  a voice bot on real calls with <Stream>, from setup to go-live
   sip-trunking     connect an AI voice platform over SIP trunking
   tts              turn text into speech with Plivo voices from the CLI
@@ -118,21 +138,23 @@ They are bundled in the binary, so this writes them out without a network call.
   all              every listed skill
 
 With no argument, installs the CLI skill (unchanged from previous releases).
-Each skill lands at ~/.claude/skills/<skill>/SKILL.md by default, where Claude
-Code and Cursor read skills; --agent codex installs into ~/.agents/skills, where
-Codex reads them. Use --dir to target another agent's skills directory, or
---print to write the content to stdout so any other tool can capture it; both
-act on a single skill.
+Each skill lands at ~/.claude/skills/<skill>/ by default, where Claude Code and
+Cursor read skills; --agent codex installs into ~/.agents/skills, where Codex
+reads them. Use --dir to target another agent's skills directory, or --print to
+write the content to stdout so any other tool can capture it (a skill with
+reference files prints each under a "=== <skill>/<file> ===" header); both act on
+a single skill. Files you add to an installed skill folder are left alone.
 
 --project installs into the git repository you are in instead, at
 <repo>/.claude/skills/<skill>/SKILL.md, so everyone who clones it gets the
 skill.
 
-An installed copy that matches no released version holds someone's edits, so
-it is kept unless you pass --force, as ` + "`plivo skill update`" + ` does. A retired
+An installed file that matches no released version holds someone's edits, so
+the skill is kept unless you pass --force, as ` + "`plivo skill update`" + ` does. A retired
 skill that an install replaces keeps its file, renamed SKILL.md.retired.`,
 	Example: `  plivo skill install                    # CLI skill -> ~/.claude/skills/plivo-cli/
   plivo skill install agents             # -> ~/.claude/skills/plivo-cx-agents/
+  plivo skill install voice-agent        # -> ~/.claude/skills/plivo-voice-agent/
   plivo skill install audio-streaming    # -> ~/.claude/skills/plivo-audio-streaming/
   plivo skill install tts                # -> ~/.claude/skills/plivo-tts/
   plivo skill install voice-xml          # -> ~/.claude/skills/plivo-voice-xml/
@@ -141,7 +163,7 @@ skill that an install replaces keeps its file, renamed SKILL.md.retired.`,
   plivo skill install all --agent codex  # -> ~/.agents/skills/, where Codex reads them
   plivo skill install all --dry-run      # show destinations, write nothing`,
 	Args:      cobra.MaximumNArgs(1),
-	ValidArgs: []string{"agents", "cli", "audio-streaming", "sip-trunking", "tts", "voice-xml", "call-forwarding", "all"},
+	ValidArgs: []string{"agents", "cli", "voice-agent", "audio-streaming", "sip-trunking", "tts", "voice-xml", "call-forwarding", "all"},
 	RunE:      runSkillInstall,
 }
 
@@ -241,8 +263,7 @@ func runSkillInstall(cmd *cobra.Command, args []string) error {
 
 	// --print emits the skill to stdout; ignores --dir / --project / --dry-run.
 	if skillPrint {
-		_, err := fmt.Fprint(os.Stdout, s.content)
-		return err
+		return printSkill(os.Stdout, s)
 	}
 
 	return installSkills([]bundledSkill{s})
@@ -390,7 +411,7 @@ func runSkillList(cmd *cobra.Command, _ []string) error {
 		// than failing the whole listing.
 		if rootErr == nil {
 			row.Path = filepath.Join(root, sk.dirName, skillFileName)
-			row.State = skillStateAt(sk, row.Path)
+			row.State = skillStateIn(sk, filepath.Join(root, sk.dirName))
 		}
 		rows = append(rows, row)
 	}
@@ -418,20 +439,6 @@ func runSkillList(cmd *cobra.Command, _ []string) error {
 	return nil
 }
 
-// skillStateAt reports the state of the copy of s at path. CRLF line endings
-// read as LF, as they do for `skill update`: a Windows checkout of a committed
-// skill is the same version.
-func skillStateAt(s bundledSkill, path string) string {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return skillStateAbsent
-	}
-	if skillDigest(b) != skillDigest([]byte(s.content)) {
-		return skillStateStale
-	}
-	return skillStateCurrent
-}
-
 // installSkill writes one skill into root, or to its resolved directory when
 // root is "", honouring --dir and --dry-run; under --project, root is the
 // repository's skills root. A copy that holds edits is left alone unless
@@ -446,23 +453,23 @@ func installSkill(s bundledSkill, root string) (kept string, err error) {
 	}
 	dest := filepath.Join(dir, skillFileName)
 
-	if !skillForce {
-		if b, err := os.ReadFile(dest); err == nil && skillEdited(s, b) {
-			return dest, nil
-		}
+	if !skillForce && skillEdited(s, installedFiles(s, dir)) {
+		return dest, nil
 	}
 
+	// A folder skill is reported by its folder, a single-file one by its SKILL.md.
+	target := dest
+	if s.isFolder() {
+		target = dir
+	}
 	// --dry-run: report the destination without touching disk.
 	if dryRunFlag {
-		fmt.Fprintf(os.Stderr, "Would write skill to %s\n", dest)
+		fmt.Fprintf(os.Stderr, "Would write skill to %s\n", target)
 	} else {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return "", clierr.Wrap(fmt.Errorf("create skill directory %s: %w", dir, err))
+		if err := writeSkill(s, dir); err != nil {
+			return "", clierr.Wrap(err)
 		}
-		if err := os.WriteFile(dest, []byte(s.content), 0o644); err != nil {
-			return "", clierr.Wrap(fmt.Errorf("write skill to %s: %w", dest, err))
-		}
-		fmt.Fprintf(os.Stderr, "Installed skill: %s\n", dest)
+		fmt.Fprintf(os.Stderr, "Installed skill: %s\n", target)
 	}
 
 	// --dir names this skill's own folder, so there is no telling where an
@@ -476,21 +483,28 @@ func installSkill(s bundledSkill, root string) (kept string, err error) {
 }
 
 // projectWritesInside refuses a project install that would write outside the
-// repository: through a skills folder, skill folder or SKILL.md whose links
+// repository: through a skills folder, skill folder, or file in it whose links
 // lead out of it, or a link that leads nowhere. Links within it, as npx skills
 // makes them, are followed.
 func projectWritesInside(repo, root string, skills []bundledSkill) error {
 	paths := []string{root}
 	for _, s := range skills {
-		dir := filepath.Join(root, s.dirName)
-		paths = append(paths, dir, filepath.Join(dir, skillFileName))
+		paths = append(paths, skillPaths(s, filepath.Join(root, s.dirName))...)
 	}
-	for _, p := range paths {
-		if !resolvesInside(repo, p) {
-			return projectLinkErr(p + " resolves outside the repository " + repo)
-		}
+	if p := firstOutside(repo, paths); p != "" {
+		return projectLinkErr(p + " resolves outside the repository " + repo)
 	}
 	return nil
+}
+
+// firstOutside returns the first of paths that resolves outside repo, or "".
+func firstOutside(repo string, paths []string) string {
+	for _, p := range paths {
+		if !resolvesInside(repo, p) {
+			return p
+		}
+	}
+	return ""
 }
 
 // projectLinkErr refuses to write a skill in a repository through a link that
@@ -622,12 +636,11 @@ func runSkillUpdate(cmd *cobra.Command, _ []string) error {
 	seen := map[string]bool{} // a copy reached twice, through a link npx skills made, is one row
 	for _, root := range roots {
 		for _, s := range bundledSkills {
-			path := filepath.Join(root, s.dirName, skillFileName)
-			b, err := os.ReadFile(path)
-			if errors.Is(err, fs.ErrNotExist) {
+			dir := filepath.Join(root, s.dirName)
+			path := filepath.Join(dir, skillFileName)
+			if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
 				continue
-			}
-			if err != nil {
+			} else if err != nil {
 				return clierr.Wrap(fmt.Errorf("read %s: %w", path, err))
 			}
 			if resolved, err := evalLinks(path); err == nil {
@@ -636,21 +649,21 @@ func runSkillUpdate(cmd *cobra.Command, _ []string) error {
 				}
 				seen[resolved] = true
 			}
-			row := skillUpdateRow{Selector: s.selector, Path: path, OldLines: lineCount(b), NewLines: lineCount([]byte(s.content))}
-			have := skillDigest(b)
+			got := installedFiles(s, dir)
+			row := skillUpdateRow{Selector: s.selector, Path: path, OldLines: totalLines(got), NewLines: totalLines(s.files)}
 			switch {
-			case have == skillDigest([]byte(s.content)):
+			case skillCurrent(s, got):
 				row.Result = "up_to_date"
-			case !skillForce && skillEdited(s, b):
+			case !skillForce && skillEdited(s, got):
 				row.Result = "kept"
-			case inRepo[root] && !resolvesInside(repo, path):
+			case inRepo[root] && firstOutside(repo, skillPaths(s, dir)) != "":
 				// A clone brings its links along: one could aim the write anywhere.
 				row.Result, row.Hint = "refused", "a link leads outside the repository"
 			case dryRunFlag:
 				row.Result = "would_update"
 			default:
-				if err := os.WriteFile(path, []byte(s.content), 0o644); err != nil {
-					return clierr.Wrap(fmt.Errorf("write skill to %s: %w", path, err))
+				if err := writeSkill(s, dir); err != nil {
+					return clierr.Wrap(err)
 				}
 				row.Result = "updated"
 			}
@@ -716,21 +729,6 @@ func retiredSkillRows(s bundledSkill, root string, isHome bool) []skillUpdateRow
 		rows = append(rows, skillUpdateRow{Selector: s.selector, Path: filepath.Join(dir, skillFileName), Result: "retired", Hint: fix})
 	}
 	return rows
-}
-
-// skillEdited reports whether b, an installed copy of s, matches neither the
-// bundled version nor one a release shipped, and so holds someone's edits.
-func skillEdited(s bundledSkill, b []byte) bool {
-	have := skillDigest(b)
-	return have != skillDigest([]byte(s.content)) && !slices.Contains(shippedSkillHashes[s.dirName], have)
-}
-
-// skillDigest is the sha256 of a SKILL.md with CRLF read as LF, so a copy a
-// Windows checkout converted still matches the version it came from.
-// tools/skillhashes computes the same digest for cmd/skill_hashes.go.
-func skillDigest(b []byte) string {
-	sum := sha256.Sum256([]byte(crlfToLF(string(b))))
-	return hex.EncodeToString(sum[:])
 }
 
 // lineCount counts lines as an editor shows them.

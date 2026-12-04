@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"strconv"
@@ -65,7 +66,12 @@ var (
 	appUpdateAnswerMethod string
 	appUpdateHangupURL    string
 	appUpdateMessageURL   string
+	appUpdateSIPAuthType  string
+	appUpdateIPACL        string
+	appUpdateCredential   string
 )
+
+var appSIPAuthTypes = []string{"ip_acl", "credential", "ip_acl_and_credential"}
 
 var applicationUpdateCmd = &cobra.Command{
 	Use:   "update <app_id>",
@@ -112,6 +118,9 @@ func init() {
 	applicationUpdateCmd.Flags().StringVar(&appUpdateAnswerMethod, "answer-method", "", "GET|POST")
 	applicationUpdateCmd.Flags().StringVar(&appUpdateHangupURL, "hangup-url", "", "new hangup URL")
 	applicationUpdateCmd.Flags().StringVar(&appUpdateMessageURL, "message-url", "", "new message URL")
+	applicationUpdateCmd.Flags().StringVar(&appUpdateSIPAuthType, "sip-auth-type", "", "how the app's SIP calls authenticate: "+oneOf(appSIPAuthTypes))
+	applicationUpdateCmd.Flags().StringVar(&appUpdateIPACL, "ip-acl", "", "IP access control list uuid from the SIP Authentication API, POST /SipAuth/IpAccessControlList/ (not a plivo sip ip-acl one); with --sip-auth-type ip_acl or ip_acl_and_credential")
+	applicationUpdateCmd.Flags().StringVar(&appUpdateCredential, "credential", "", "credential uuid from the SIP Authentication API, POST /SipAuth/Credential/ (not a plivo sip credentials one); with --sip-auth-type credential or ip_acl_and_credential")
 
 	applicationDeleteCmd.Flags().BoolVar(&appDeleteCascade, "cascade", true, "delete the app's endpoints too; --cascade=false keeps them")
 	applicationDeleteCmd.Flags().StringVar(&appDeleteNewEndpointApp, "new-endpoint-application", "", "with --cascade=false, the app_id the endpoints move to")
@@ -236,13 +245,51 @@ func runAppGet(cmd *cobra.Command, args []string) error {
 	})
 }
 
+// appUpdateSIPAuth returns the SIP authentication fields of an update, and
+// refuses a --sip-auth-type that does not match the --ip-acl and --credential
+// given, before any request.
+func appUpdateSIPAuth() (map[string]any, error) {
+	if err := validateEnum("sip-auth-type", &appUpdateSIPAuthType, appSIPAuthTypes...); err != nil {
+		return nil, err
+	}
+	typ, acl, cred := appUpdateSIPAuthType, strings.TrimSpace(appUpdateIPACL), strings.TrimSpace(appUpdateCredential)
+	needACL, needCred := typ != "credential", typ != "ip_acl"
+	switch {
+	case typ == "" && acl == "" && cred == "":
+		return nil, nil
+	case typ == "":
+		return nil, clierr.BadFlag("sip-auth-type", "is required with --ip-acl or --credential: "+oneOf(appSIPAuthTypes))
+	case !needACL && acl != "":
+		return nil, clierr.BadFlag("ip-acl", "can't be used with --sip-auth-type "+typ)
+	case !needCred && cred != "":
+		return nil, clierr.BadFlag("credential", "can't be used with --sip-auth-type "+typ)
+	case needACL && acl == "":
+		return nil, clierr.BadFlag("ip-acl", "is required with --sip-auth-type "+typ)
+	case needCred && cred == "":
+		return nil, clierr.BadFlag("credential", "is required with --sip-auth-type "+typ)
+	}
+	fields := map[string]any{"sip_auth_type": typ}
+	if needACL {
+		fields["ip_acl_uuid"] = acl
+	}
+	if needCred {
+		fields["credential_uuid"] = cred
+	}
+	return fields, nil
+}
+
 func runAppUpdate(cmd *cobra.Command, args []string) error {
 	appID := args[0]
+	auth, err := appUpdateSIPAuth()
+	if err != nil {
+		return err
+	}
 	client, _, err := getClient()
 	if err != nil {
 		return err
 	}
 	body := map[string]any{}
+	maps.Copy(body, auth)
 	if appUpdateName != "" {
 		body["app_name"] = appUpdateName
 	}

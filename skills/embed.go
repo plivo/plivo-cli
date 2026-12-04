@@ -1,45 +1,64 @@
-// Package skills embeds the Plivo skill files so `plivo skill install` can
+// Package skills embeds the Plivo skill folders so `plivo skill install` can
 // write them out without a network round-trip.
 //
-// The SKILL.md files in this directory are the source of truth. `make
+// Each skills/plivo-* folder is one skill: a SKILL.md and, for some, reference
+// files beside it. The folders here are the source of truth. `make
 // plugin-skills` copies them into plugin/skills (the Cursor, Codex and other
 // plugin marketplaces) and antigravity/plivo/skills (Google Antigravity), which
 // those tools read from fixed paths. Edit them here, never in the copies.
 package skills
 
-import _ "embed"
+import (
+	"embed"
+	"fmt"
+	"io"
+	"io/fs"
+	"strings"
+)
 
-// CXAgents builds, tests and publishes Plivo CX agents.
+// Embedding a folder skips files whose names begin with "." or "_", so a
+// reference file named that way would never ship. TestEmbeddedFilesMatchDisk
+// compares the embedded set with the folders on disk.
 //
-//go:embed plivo-cx-agents/SKILL.md
-var CXAgents string
+//go:embed plivo-*
+var embedded embed.FS
 
-// CLI is the reference for the plivo command line, the default skill.
-//
-//go:embed plivo-cli/SKILL.md
-var CLI string
+// Files returns every file of the skill folder dir, keyed by its slash-separated
+// path inside the folder. The folder must hold a SKILL.md.
+func Files(dir string) (map[string]string, error) {
+	sub, err := fs.Sub(embedded, dir)
+	if err != nil {
+		return nil, fmt.Errorf("skill %s: %w", dir, err)
+	}
+	files := map[string]string{}
+	err = fs.WalkDir(sub, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		files[path], err = readString(sub, path)
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("skill %s: %w", dir, err)
+	}
+	if files["SKILL.md"] == "" {
+		return nil, fmt.Errorf("skill %s has no SKILL.md", dir)
+	}
+	return files, nil
+}
 
-// AudioStreaming puts a voice bot on real calls with the Stream element.
-//
-//go:embed plivo-audio-streaming/SKILL.md
-var AudioStreaming string
-
-// SIPTrunking connects an AI voice platform over SIP trunking.
-//
-//go:embed plivo-sip-trunking/SKILL.md
-var SIPTrunking string
-
-// TTS turns text into speech with Plivo voices.
-//
-//go:embed plivo-tts/SKILL.md
-var TTS string
-
-// VoiceXML writes and fixes Plivo Voice XML.
-//
-//go:embed plivo-voice-xml/SKILL.md
-var VoiceXML string
-
-// CallForwarding debugs forwarded calls, into Plivo or out of it.
-//
-//go:embed plivo-call-forwarding/SKILL.md
-var CallForwarding string
+// readString reads a file into a string with one copy, not the two a ReadFile
+// and a conversion make: every `plivo` command loads these files at start.
+func readString(fsys fs.FS, path string) (string, error) {
+	f, err := fsys.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = f.Close() }()
+	var sb strings.Builder
+	if fi, err := f.Stat(); err == nil {
+		sb.Grow(int(fi.Size()))
+	}
+	_, err = io.Copy(&sb, f)
+	return sb.String(), err
+}
