@@ -254,8 +254,7 @@ func runSkillInstall(cmd *cobra.Command, args []string) error {
 
 	// --print emits the skill to stdout; ignores --dir / --project / --dry-run.
 	if skillPrint {
-		_, err := fmt.Fprint(os.Stdout, s.skillMD())
-		return err
+		return printSkill(os.Stdout, s)
 	}
 
 	return installSkills([]bundledSkill{s})
@@ -403,7 +402,7 @@ func runSkillList(cmd *cobra.Command, _ []string) error {
 		// than failing the whole listing.
 		if rootErr == nil {
 			row.Path = filepath.Join(root, sk.dirName, skillFileName)
-			row.State = skillStateAt(sk, row.Path)
+			row.State = skillStateIn(sk, filepath.Join(root, sk.dirName))
 		}
 		rows = append(rows, row)
 	}
@@ -431,20 +430,6 @@ func runSkillList(cmd *cobra.Command, _ []string) error {
 	return nil
 }
 
-// skillStateAt reports the state of the copy of s at path. CRLF line endings
-// read as LF, as they do for `skill update`: a Windows checkout of a committed
-// skill is the same version.
-func skillStateAt(s bundledSkill, path string) string {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return skillStateAbsent
-	}
-	if skillDigest(b) != skillDigest([]byte(s.skillMD())) {
-		return skillStateStale
-	}
-	return skillStateCurrent
-}
-
 // installSkill writes one skill into root, or to its resolved directory when
 // root is "", honouring --dir and --dry-run; under --project, root is the
 // repository's skills root. A copy that holds edits is left alone unless
@@ -459,23 +444,23 @@ func installSkill(s bundledSkill, root string) (kept string, err error) {
 	}
 	dest := filepath.Join(dir, skillFileName)
 
-	if !skillForce {
-		if b, err := os.ReadFile(dest); err == nil && skillEdited(s, b) {
-			return dest, nil
-		}
+	if !skillForce && skillEdited(s, installedFiles(s, dir)) {
+		return dest, nil
 	}
 
+	// A folder skill is reported by its folder, a single-file one by its SKILL.md.
+	target := dest
+	if len(s.files) > 1 {
+		target = dir
+	}
 	// --dry-run: report the destination without touching disk.
 	if dryRunFlag {
-		fmt.Fprintf(os.Stderr, "Would write skill to %s\n", dest)
+		fmt.Fprintf(os.Stderr, "Would write skill to %s\n", target)
 	} else {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return "", clierr.Wrap(fmt.Errorf("create skill directory %s: %w", dir, err))
+		if err := writeSkill(s, dir); err != nil {
+			return "", clierr.Wrap(err)
 		}
-		if err := os.WriteFile(dest, []byte(s.skillMD()), 0o644); err != nil {
-			return "", clierr.Wrap(fmt.Errorf("write skill to %s: %w", dest, err))
-		}
-		fmt.Fprintf(os.Stderr, "Installed skill: %s\n", dest)
+		fmt.Fprintf(os.Stderr, "Installed skill: %s\n", target)
 	}
 
 	// --dir names this skill's own folder, so there is no telling where an
@@ -489,14 +474,13 @@ func installSkill(s bundledSkill, root string) (kept string, err error) {
 }
 
 // projectWritesInside refuses a project install that would write outside the
-// repository: through a skills folder, skill folder or SKILL.md whose links
+// repository: through a skills folder, skill folder, or file in it whose links
 // lead out of it, or a link that leads nowhere. Links within it, as npx skills
 // makes them, are followed.
 func projectWritesInside(repo, root string, skills []bundledSkill) error {
 	paths := []string{root}
 	for _, s := range skills {
-		dir := filepath.Join(root, s.dirName)
-		paths = append(paths, dir, filepath.Join(dir, skillFileName))
+		paths = append(paths, skillPaths(s, filepath.Join(root, s.dirName))...)
 	}
 	for _, p := range paths {
 		if !resolvesInside(repo, p) {
@@ -504,6 +488,11 @@ func projectWritesInside(repo, root string, skills []bundledSkill) error {
 		}
 	}
 	return nil
+}
+
+// skillWritesInside reports whether an install of s into dir stays inside repo.
+func skillWritesInside(repo string, s bundledSkill, dir string) bool {
+	return !slices.ContainsFunc(skillPaths(s, dir), func(p string) bool { return !resolvesInside(repo, p) })
 }
 
 // projectLinkErr refuses to write a skill in a repository through a link that
@@ -635,12 +624,11 @@ func runSkillUpdate(cmd *cobra.Command, _ []string) error {
 	seen := map[string]bool{} // a copy reached twice, through a link npx skills made, is one row
 	for _, root := range roots {
 		for _, s := range bundledSkills {
-			path := filepath.Join(root, s.dirName, skillFileName)
-			b, err := os.ReadFile(path)
-			if errors.Is(err, fs.ErrNotExist) {
+			dir := filepath.Join(root, s.dirName)
+			path := filepath.Join(dir, skillFileName)
+			if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
 				continue
-			}
-			if err != nil {
+			} else if err != nil {
 				return clierr.Wrap(fmt.Errorf("read %s: %w", path, err))
 			}
 			if resolved, err := evalLinks(path); err == nil {
@@ -649,21 +637,21 @@ func runSkillUpdate(cmd *cobra.Command, _ []string) error {
 				}
 				seen[resolved] = true
 			}
-			row := skillUpdateRow{Selector: s.selector, Path: path, OldLines: lineCount(b), NewLines: lineCount([]byte(s.skillMD()))}
-			have := skillDigest(b)
+			got := installedFiles(s, dir)
+			row := skillUpdateRow{Selector: s.selector, Path: path, OldLines: totalLines(got), NewLines: totalLines(s.files)}
 			switch {
-			case have == skillDigest([]byte(s.skillMD())):
+			case skillCurrent(s, got):
 				row.Result = "up_to_date"
-			case !skillForce && skillEdited(s, b):
+			case !skillForce && skillEdited(s, got):
 				row.Result = "kept"
-			case inRepo[root] && !resolvesInside(repo, path):
+			case inRepo[root] && !skillWritesInside(repo, s, dir):
 				// A clone brings its links along: one could aim the write anywhere.
 				row.Result, row.Hint = "refused", "a link leads outside the repository"
 			case dryRunFlag:
 				row.Result = "would_update"
 			default:
-				if err := os.WriteFile(path, []byte(s.skillMD()), 0o644); err != nil {
-					return clierr.Wrap(fmt.Errorf("write skill to %s: %w", path, err))
+				if err := writeSkill(s, dir); err != nil {
+					return clierr.Wrap(err)
 				}
 				row.Result = "updated"
 			}
@@ -729,13 +717,6 @@ func retiredSkillRows(s bundledSkill, root string, isHome bool) []skillUpdateRow
 		rows = append(rows, skillUpdateRow{Selector: s.selector, Path: filepath.Join(dir, skillFileName), Result: "retired", Hint: fix})
 	}
 	return rows
-}
-
-// skillEdited reports whether b, an installed copy of s, matches neither the
-// bundled version nor one a release shipped, and so holds someone's edits.
-func skillEdited(s bundledSkill, b []byte) bool {
-	have := skillDigest(b)
-	return have != skillDigest([]byte(s.skillMD())) && !slices.Contains(shippedSkillHashes[s.dirName], have)
 }
 
 // skillDigest is the sha256 of a SKILL.md with CRLF read as LF, so a copy a

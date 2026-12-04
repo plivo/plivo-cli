@@ -735,7 +735,7 @@ func TestSkillInstall_homeInstallStillOverwrites(t *testing.T) {
 // call its own output an edit.
 func TestSkillHashes_listEveryBundledSkill(t *testing.T) {
 	for _, s := range bundledSkills {
-		if !slices.Contains(shippedSkillHashes[s.dirName], skillDigest([]byte(s.skillMD()))) {
+		if !slices.Contains(shippedSkillHashes[s.dirName], folderDigest(s.files)) {
 			t.Errorf("%s: the bundled SKILL.md is not in cmd/skill_hashes.go; run `make skill-hashes`", s.selector)
 		}
 	}
