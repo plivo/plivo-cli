@@ -41,26 +41,6 @@ func writeFolderFile(t *testing.T, dir, rel, content string) string {
 	return p
 }
 
-// The same vector is in tools/skillhashes: the two digests must agree, or `skill
-// update` would call every released copy of a folder skill edited.
-func TestFolderDigest(t *testing.T) {
-	if got := folderDigest(map[string]string{"SKILL.md": "a\n"}); got != skillDigest([]byte("a\n")) {
-		t.Errorf("a skill that is only a SKILL.md must keep its single-file digest, got %s", got)
-	}
-	files := map[string]string{"SKILL.md": "a\n", "references/b.md": "b\n"}
-	const want = "bd9ff7d3a35dc92eb80d355fbe8ac2c39f1f1eb6548708286666924da6fd9c27"
-	if got := folderDigest(files); got != want {
-		t.Errorf("folder digest = %s, want %s", got, want)
-	}
-	crlf := map[string]string{"SKILL.md": "a\r\n", "references/b.md": "b\r\n"}
-	if folderDigest(crlf) != want {
-		t.Error("CRLF must read as LF in a folder digest too")
-	}
-	if folderDigest(map[string]string{"SKILL.md": "a\n", "references/c.md": "b\n"}) == want {
-		t.Error("a renamed file must change the digest")
-	}
-}
-
 func TestSkillFolder_installWritesEveryFileAndLeavesNoStage(t *testing.T) {
 	s, root := demoSkill(), t.TempDir()
 	if err := installDemo(t, s, root, false, true); err != nil {
@@ -73,11 +53,7 @@ func TestSkillFolder_installWritesEveryFileAndLeavesNoStage(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(root, s.dirName)
-	for rel, want := range s.files {
-		if !fileIs(t, filepath.Join(dir, filepath.FromSlash(rel)), want) {
-			t.Errorf("%s was not written as shipped", rel)
-		}
-	}
+	wantSkillFiles(t, dir, s)
 	if entries, _ := os.ReadDir(root); len(entries) != 1 {
 		t.Errorf("the skills folder holds %d entries after the install, want only %s (a stage folder was left)", len(entries), s.dirName)
 	}
@@ -165,8 +141,7 @@ func TestSkillFolder_releasedVersionIsReplacedWithoutForce(t *testing.T) {
 	if err := installDemo(t, s, root, false, false); err == nil {
 		t.Fatal("a copy that matches no released version must be kept")
 	}
-	shippedSkillHashes[s.dirName] = append(slices.Clone(shippedSkillHashes[s.dirName]), folderDigest(older))
-	t.Cleanup(func() { delete(shippedSkillHashes, s.dirName) })
+	shipFolderVersion(t, s.dirName, older)
 	if err := installDemo(t, s, root, false, false); err != nil {
 		t.Fatalf("a released version must be replaced: %v", err)
 	}
@@ -179,7 +154,7 @@ func TestSkillFolder_pathsAndGuardCoverEveryFile(t *testing.T) {
 	s := demoSkill()
 	dir := filepath.Join(t.TempDir(), "repo", "skills", s.dirName)
 	paths := skillPaths(s, dir)
-	for _, want := range []string{dir, filepath.Join(dir, "references"), filepath.Join(dir, "references", "deep"), filepath.Join(dir, "references", "deep", "b.md")} {
+	for _, want := range []string{dir, filepath.Join(dir, "SKILL.md"), filepath.Join(dir, "references", "deep", "b.md")} {
 		if !slices.Contains(paths, want) {
 			t.Errorf("skillPaths misses %s", want)
 		}
@@ -190,13 +165,13 @@ func TestSkillFolder_pathsAndGuardCoverEveryFile(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if !skillWritesInside(repo, s, dir) {
-		t.Fatal("a plain folder in the repository was refused")
+	if p := firstOutside(repo, skillPaths(s, dir)); p != "" {
+		t.Fatalf("a plain folder in the repository was refused at %s", p)
 	}
 	if err := os.Symlink(outside, filepath.Join(dir, "references")); err != nil {
 		t.Skipf("cannot make a symlink here: %v", err)
 	}
-	if skillWritesInside(repo, s, dir) {
+	if firstOutside(repo, skillPaths(s, dir)) == "" {
 		t.Error("a references folder that links out of the repository was allowed")
 	}
 	if err := projectWritesInside(repo, filepath.Join(repo, ".claude", "skills"), []bundledSkill{s}); err == nil {
@@ -237,8 +212,7 @@ func TestSkillFolder_failedWriteLeavesSkillMDAlone(t *testing.T) {
 	dir := filepath.Join(root, s.dirName)
 	md := writeFolderFile(t, dir, "SKILL.md", "older\n")
 	writeFolderFile(t, dir, "references", "a file where the folder should be\n")
-	shippedSkillHashes[s.dirName] = []string{folderDigest(map[string]string{"SKILL.md": "older\n"})}
-	t.Cleanup(func() { delete(shippedSkillHashes, s.dirName) })
+	shipFolderVersion(t, s.dirName, map[string]string{"SKILL.md": "older\n"})
 
 	if err := installDemo(t, s, root, false, false); err == nil {
 		t.Fatal("the install worked although references cannot be made")

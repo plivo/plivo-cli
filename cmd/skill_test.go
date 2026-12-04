@@ -14,10 +14,20 @@ import (
 	"testing"
 
 	"github.com/plivo/plivo-cli/internal/clierr"
+	"github.com/plivo/plivo-cli/skills"
 )
 
 // skillMDOf is the bundled SKILL.md of one skill folder.
-func skillMDOf(dir string) string { return skillFiles(dir)[skillFileName] }
+func skillMDOf(dir string) string { return skillBy(dir).skillMD() }
+
+// skillBy finds a bundled skill by its folder name.
+func skillBy(dir string) bundledSkill {
+	i := slices.IndexFunc(bundledSkills, func(s bundledSkill) bool { return s.dirName == dir })
+	if i < 0 {
+		panic("no bundled skill " + dir)
+	}
+	return bundledSkills[i]
+}
 
 func TestResolveSkillDir(t *testing.T) {
 	home := t.TempDir()
@@ -736,7 +746,7 @@ func TestSkillInstall_homeInstallStillOverwrites(t *testing.T) {
 // call its own output an edit.
 func TestSkillHashes_listEveryBundledSkill(t *testing.T) {
 	for _, s := range bundledSkills {
-		if !slices.Contains(shippedSkillHashes[s.dirName], folderDigest(s.files)) {
+		if !slices.Contains(shippedSkillHashes[s.dirName], skills.FolderDigest(s.files)) {
 			t.Errorf("%s: the bundled SKILL.md is not in cmd/skill_hashes.go; run `make skill-hashes`", s.selector)
 		}
 	}
@@ -762,13 +772,11 @@ func skillUpdateHome(t *testing.T) string {
 	return home
 }
 
-// shipVersion makes content count as a released version of the skill that
-// installs into dir, for the length of the test.
+// shipVersion makes content count as a released version of the single-file
+// skill that installs into dir, for the length of the test.
 func shipVersion(t *testing.T, dir, content string) {
 	t.Helper()
-	prev := shippedSkillHashes[dir]
-	shippedSkillHashes[dir] = append(slices.Clone(prev), skillDigest([]byte(content)))
-	t.Cleanup(func() { shippedSkillHashes[dir] = prev })
+	shipFolderVersion(t, dir, map[string]string{skillFileName: content})
 }
 
 func writeSkillFile(t *testing.T, root, dir, content string) string {
@@ -779,14 +787,7 @@ func writeSkillFile(t *testing.T, root, dir, content string) string {
 // writeSkillIn writes the SKILL.md of the skill in dir under the skills folder.
 func writeSkillIn(t *testing.T, skills, dir, content string) string {
 	t.Helper()
-	p := filepath.Join(skills, dir, skillFileName)
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	return p
+	return writeFolderFile(t, filepath.Join(skills, dir), skillFileName, content)
 }
 
 func skillUpdateRows(t *testing.T, args ...string) []skillUpdateRow {

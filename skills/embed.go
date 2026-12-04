@@ -11,8 +11,9 @@ package skills
 import (
 	"embed"
 	"fmt"
+	"io"
 	"io/fs"
-	"slices"
+	"strings"
 )
 
 // Embedding a folder skips files whose names begin with "." or "_", so a
@@ -22,36 +23,20 @@ import (
 //go:embed plivo-*
 var embedded embed.FS
 
-// Dirs returns the name of every embedded skill folder, sorted.
-func Dirs() []string {
-	entries, err := embedded.ReadDir(".")
-	if err != nil {
-		return nil
-	}
-	var dirs []string
-	for _, e := range entries {
-		if e.IsDir() {
-			dirs = append(dirs, e.Name())
-		}
-	}
-	slices.Sort(dirs)
-	return dirs
-}
-
 // Files returns every file of the skill folder dir, keyed by its slash-separated
 // path inside the folder. The folder must hold a SKILL.md.
 func Files(dir string) (map[string]string, error) {
+	sub, err := fs.Sub(embedded, dir)
+	if err != nil {
+		return nil, fmt.Errorf("skill %s: %w", dir, err)
+	}
 	files := map[string]string{}
-	err := fs.WalkDir(embedded, dir, func(path string, d fs.DirEntry, err error) error {
+	err = fs.WalkDir(sub, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		b, err := embedded.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		files[path[len(dir)+1:]] = string(b)
-		return nil
+		files[path], err = readString(sub, path)
+		return err
 	})
 	if err != nil {
 		return nil, fmt.Errorf("skill %s: %w", dir, err)
@@ -60,4 +45,20 @@ func Files(dir string) (map[string]string, error) {
 		return nil, fmt.Errorf("skill %s has no SKILL.md", dir)
 	}
 	return files, nil
+}
+
+// readString reads a file into a string with one copy, not the two a ReadFile
+// and a conversion make: every `plivo` command loads these files at start.
+func readString(fsys fs.FS, path string) (string, error) {
+	f, err := fsys.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = f.Close() }()
+	var sb strings.Builder
+	if fi, err := f.Stat(); err == nil {
+		sb.Grow(int(fi.Size()))
+	}
+	_, err = io.Copy(&sb, f)
+	return sb.String(), err
 }

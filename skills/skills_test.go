@@ -14,6 +14,22 @@ import (
 // references/ prefix.
 var referenceName = regexp.MustCompile(`\b([a-z][a-z0-9-]*\.md)\b`)
 
+// embeddedDirs lists the embedded skill folders, sorted.
+func embeddedDirs(t testing.TB) []string {
+	t.Helper()
+	entries, err := embedded.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dirs []string
+	for _, e := range entries {
+		if e.IsDir() {
+			dirs = append(dirs, e.Name())
+		}
+	}
+	return dirs
+}
+
 // skillMD returns the embedded SKILL.md of one skill folder.
 func skillMD(t testing.TB, dir string) string {
 	t.Helper()
@@ -39,7 +55,7 @@ func TestSkillsEmbedded(t *testing.T) {
 			want = append(want, e.Name())
 		}
 	}
-	if got := Dirs(); len(want) == 0 || !slices.Equal(got, want) {
+	if got := embeddedDirs(t); len(want) == 0 || !slices.Equal(got, want) {
 		t.Fatalf("embedded skill folders = %v, want the plivo-* folders on disk %v", got, want)
 	}
 	for _, dir := range want {
@@ -54,7 +70,7 @@ func TestSkillsEmbedded(t *testing.T) {
 // file called that would be on disk but missing from the binary and from every
 // install. Every file under a skill folder must be embedded.
 func TestEmbeddedFilesMatchDisk(t *testing.T) {
-	for _, dir := range Dirs() {
+	for _, dir := range embeddedDirs(t) {
 		embeddedFiles, err := Files(dir)
 		if err != nil {
 			t.Fatal(err)
@@ -87,7 +103,7 @@ func TestEmbeddedFilesMatchDisk(t *testing.T) {
 // Every reference file a folder skill's SKILL.md sends the agent to must ship
 // with it, or the agent follows a pointer into nothing.
 func TestSkillReferencesExist(t *testing.T) {
-	for _, dir := range Dirs() {
+	for _, dir := range embeddedDirs(t) {
 		files, err := Files(dir)
 		if err != nil {
 			t.Fatal(err)

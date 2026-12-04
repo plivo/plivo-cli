@@ -3,10 +3,11 @@ package cmd
 import (
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/plivo/plivo-cli/skills"
 )
 
 // voiceAgent is the folder skill the selector `voice-agent` installs.
@@ -36,46 +37,37 @@ func wantSkillFiles(t *testing.T, dir string, s bundledSkill) {
 // that installs into dir, for the length of the test.
 func shipFolderVersion(t *testing.T, dir string, files map[string]string) {
 	t.Helper()
-	prev := shippedSkillHashes[dir]
-	shippedSkillHashes[dir] = append(slices.Clone(prev), folderDigest(files))
-	t.Cleanup(func() { shippedSkillHashes[dir] = prev })
+	prev, had := shippedSkillHashes[dir]
+	shippedSkillHashes[dir] = append(slices.Clone(prev), skills.FolderDigest(files))
+	t.Cleanup(func() {
+		if had {
+			shippedSkillHashes[dir] = prev
+		} else {
+			delete(shippedSkillHashes, dir)
+		}
+	})
 }
 
-// The folder installs whole at all three places an agent reads skills, and
-// every reference file the SKILL.md names is there to be read.
+// The folder installs whole at all three places an agent reads skills. Every
+// reference file the SKILL.md names ships (skills.TestSkillReferencesExist), so
+// every shipped file being there is every file it names being there.
 func TestVoiceAgentSkill_installsEveryFileEverywhere(t *testing.T) {
 	s := voiceAgent(t)
-	_, home := fakeRepo(t, false)
-	repo, _ := os.Getwd()
+	repo, home := fakeRepo(t, false)
 	for _, c := range []struct {
 		where string
 		args  []string
 		dir   string
 	}{
 		{"home", []string{"skill", "install", "voice-agent"}, filepath.Join(home, ".claude", "skills", s.dirName)},
-		{"--project", []string{"skill", "install", "voice-agent", "--project"}, filepath.Join(repoRoot(t, repo), ".claude", "skills", s.dirName)},
+		{"--project", []string{"skill", "install", "voice-agent", "--project"}, filepath.Join(repo, ".claude", "skills", s.dirName)},
 		{"--agent codex", []string{"skill", "install", "voice-agent", "--agent", "codex"}, filepath.Join(home, ".agents", "skills", s.dirName)},
 	} {
 		if err, _, stderr := execCmd(t, c.args...); err != nil {
 			t.Fatalf("%s: %v\n%s", c.where, err, stderr)
 		}
 		wantSkillFiles(t, c.dir, s)
-		for _, m := range regexp.MustCompile(`references/[a-z-]+\.md`).FindAllString(s.skillMD(), -1) {
-			if _, err := os.Stat(filepath.Join(c.dir, filepath.FromSlash(m))); err != nil {
-				t.Errorf("%s: SKILL.md names %s, which the install did not write", c.where, m)
-			}
-		}
 	}
-}
-
-// repoRoot is the git root of the fake repository the test runs in.
-func repoRoot(t *testing.T, wd string) string {
-	t.Helper()
-	root, ok := findGitRoot(wd)
-	if !ok {
-		t.Fatalf("%s is not in a repository", wd)
-	}
-	return root
 }
 
 func TestVoiceAgentSkill_isInAll(t *testing.T) {
@@ -144,11 +136,14 @@ func TestVoiceAgentSkill_listAndUpdateSeeEveryFile(t *testing.T) {
 	}
 }
 
+// olderVoiceAgent is a version of the skill an older release could have shipped.
+var olderVoiceAgent = map[string]string{"SKILL.md": "---\nname: plivo-voice-agent\n---\nolder\n", "references/setup.md": "older setup\n"}
+
 func TestVoiceAgentSkill_updateReplacesAReleasedVersion(t *testing.T) {
 	s := voiceAgent(t)
 	home := skillUpdateHome(t)
 	dir := filepath.Join(home, ".claude", "skills", s.dirName)
-	older := map[string]string{"SKILL.md": "---\nname: plivo-voice-agent\n---\nolder\n", "references/setup.md": "older setup\n"}
+	older := olderVoiceAgent
 	for rel, c := range older {
 		writeFolderFile(t, dir, rel, c)
 	}
@@ -169,7 +164,7 @@ func TestVoiceAgentSkill_updateRefusesAReferenceLinkOutOfTheRepo(t *testing.T) {
 	root, _ := fakeRepo(t, false)
 	dir := filepath.Join(root, ".claude", "skills", s.dirName)
 	outside := t.TempDir()
-	older := map[string]string{"SKILL.md": "---\nname: plivo-voice-agent\n---\nolder\n", "references/setup.md": "older setup\n"}
+	older := olderVoiceAgent
 	writeFolderFile(t, dir, "SKILL.md", older["SKILL.md"])
 	writeFolderFile(t, outside, "setup.md", older["references/setup.md"])
 	if err := os.Symlink(outside, filepath.Join(dir, "references")); err != nil {

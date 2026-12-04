@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,8 +31,7 @@ func TestSkillsShFileLists(t *testing.T) {
 		listed[m[1]] = strings.Fields(m[2])
 	}
 	for _, s := range bundledSkills {
-		want := s.relPaths()
-		slices.Sort(want)
+		want := slices.Sorted(maps.Keys(s.files))
 		got, ok := listed[s.dirName]
 		switch {
 		case len(want) == 1 && ok:

@@ -15,29 +15,26 @@
 package main
 
 import (
-	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"flag"
 	"fmt"
 	"go/format"
-	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
-	"path/filepath"
+	"path"
 	"slices"
-	"sort"
 	"strings"
+
+	"github.com/plivo/plivo-cli/skills"
 )
 
-// skills maps each bundled skill's source to the folder it installs into, which
+// bundled maps each bundled skill's source to the folder it installs into, which
 // is what `skill update` finds on disk. src is the SKILL.md of a single-file
 // skill, or the skill's folder when folder is set. legacy is where the file
 // lived before it moved to skills/: its history still counts, or a copy
 // installed from an older release would look hand-edited. Keep in step with
 // bundledSkills in cmd/skill.go; TestSkillHashes catches a missing entry.
-var skills = []struct {
+var bundled = []struct {
 	src, legacy, dir string
 	folder           bool
 }{
@@ -63,7 +60,7 @@ func main() {
 	b.WriteString("// the skill that has been on main, plus the bundled one (CRLF read as LF).\n")
 	b.WriteString("var shippedSkillHashes = map[string][]string{\n")
 	total, onRef := 0, 0
-	for _, s := range skills {
+	for _, s := range bundled {
 		past, current := history, currentFile
 		if s.folder {
 			past, current = folderHistory, currentFolder
@@ -90,11 +87,7 @@ func main() {
 		}
 		sums[now] = true
 
-		sorted := make([]string, 0, len(sums))
-		for h := range sums {
-			sorted = append(sorted, h)
-		}
-		sort.Strings(sorted)
+		sorted := slices.Sorted(maps.Keys(sums))
 		fmt.Fprintf(&b, "\t%q: {\n", s.dir)
 		for _, h := range sorted {
 			fmt.Fprintf(&b, "\t\t%q,\n", h)
@@ -138,7 +131,7 @@ func history(ref, path string) (map[string]bool, error) {
 		if err != nil {
 			return nil, err
 		}
-		sums[digest(blob)] = true
+		sums[skills.Digest(blob)] = true
 	}
 	if len(sums) == 0 {
 		// A skill this branch adds is not in ref yet: only its bundled version counts.
@@ -153,34 +146,17 @@ func history(ref, path string) (map[string]bool, error) {
 // currentFile is the digest of the SKILL.md in the working tree.
 func currentFile(path string) (string, error) {
 	b, err := os.ReadFile(path)
-	return digest(b), err
+	return skills.Digest(b), err
 }
 
-// currentFolder is the folder digest of the skill folder in the working tree.
+// currentFolder is the folder digest of the skill folder as `go run` embedded it,
+// which is the working tree.
 func currentFolder(dir string) (string, error) {
-	var paths []string
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			paths = append(paths, path)
-		}
-		return err
-	})
+	files, err := skills.Files(path.Base(dir))
 	if err != nil {
 		return "", err
 	}
-	files := map[string][]byte{}
-	for _, path := range paths {
-		b, err := os.ReadFile(path)
-		if err != nil {
-			return "", err
-		}
-		rel, err := filepath.Rel(dir, path)
-		if err != nil {
-			return "", err
-		}
-		files[filepath.ToSlash(rel)] = b
-	}
-	return folderDigest(files), nil
+	return skills.FolderDigest(files), nil
 }
 
 // folderHistory returns the folder digest of every version of the skill folder
@@ -197,7 +173,7 @@ func folderHistory(ref, dir string) (map[string]bool, error) {
 		if err != nil {
 			return nil, err
 		}
-		files := map[string][]byte{}
+		files := map[string]string{}
 		for _, name := range strings.Split(strings.TrimSpace(string(names)), "\n") {
 			if name == "" {
 				continue
@@ -206,10 +182,10 @@ func folderHistory(ref, dir string) (map[string]bool, error) {
 			if err != nil {
 				return nil, err
 			}
-			files[strings.TrimPrefix(name, dir+"/")] = blob
+			files[strings.TrimPrefix(name, dir+"/")] = string(blob)
 		}
 		if len(files) > 0 {
-			sums[folderDigest(files)] = true
+			sums[skills.FolderDigest(files)] = true
 		}
 	}
 	if len(sums) == 0 && exec.Command("git", "cat-file", "-e", ref+":"+dir).Run() == nil {
@@ -224,23 +200,6 @@ func git(args ...string) ([]byte, error) {
 		return nil, fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
 	}
 	return out, nil
-}
-
-// digest matches skillDigest in cmd/skill.go.
-func digest(b []byte) string {
-	sum := sha256.Sum256(bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n")))
-	return hex.EncodeToString(sum[:])
-}
-
-// folderDigest matches folderDigest in cmd/skill_folder.go: a folder skill is
-// the sha256 of each file's path and digest, in path order. Both tests pin the
-// same vector.
-func folderDigest(files map[string][]byte) string {
-	h := sha256.New()
-	for _, p := range slices.Sorted(maps.Keys(files)) {
-		fmt.Fprintf(h, "%s\x00%s\n", p, digest(files[p]))
-	}
-	return hex.EncodeToString(h.Sum(nil))
 }
 
 func fail(err error) {

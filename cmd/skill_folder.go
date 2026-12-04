@@ -1,8 +1,6 @@
 package cmd
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -12,33 +10,22 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/plivo/plivo-cli/skills"
 )
 
 // A skill is a folder: a SKILL.md, and for some skills reference files beside
 // it. The helpers here work on the whole folder; a skill that is only a SKILL.md
 // goes through them unchanged.
 
+// isFolder reports whether the skill ships more than its SKILL.md.
+func (s bundledSkill) isFolder() bool { return len(s.files) > 1 }
+
 // relPaths lists the skill's files, SKILL.md first and the rest sorted.
 func (s bundledSkill) relPaths() []string {
 	paths := slices.Sorted(maps.Keys(s.files))
 	i := slices.Index(paths, skillFileName)
 	return slices.Concat([]string{skillFileName}, paths[:i], paths[i+1:])
-}
-
-// folderDigest is the digest of a skill's files. A skill that is only a
-// SKILL.md digests as that file does, which keeps every hash a release
-// recorded before skills had folders valid. Otherwise it is the sha256 of each
-// file's path and digest, in path order. tools/skillhashes computes the same
-// digest for cmd/skill_hashes.go.
-func folderDigest(files map[string]string) string {
-	if md, ok := files[skillFileName]; ok && len(files) == 1 {
-		return skillDigest([]byte(md))
-	}
-	h := sha256.New()
-	for _, p := range slices.Sorted(maps.Keys(files)) {
-		fmt.Fprintf(h, "%s\x00%s\n", p, skillDigest([]byte(files[p])))
-	}
-	return hex.EncodeToString(h.Sum(nil))
 }
 
 // installedFiles reads, from the skill folder dir, the files s ships that are
@@ -87,7 +74,7 @@ func skillEdited(s bundledSkill, got map[string]string) bool {
 	for p, g := range got {
 		changed = changed || crlfToLF(g) != crlfToLF(s.files[p])
 	}
-	return changed && !slices.Contains(shippedSkillHashes[s.dirName], folderDigest(got))
+	return changed && !slices.Contains(shippedSkillHashes[s.dirName], skills.FolderDigest(got))
 }
 
 // writeSkill puts every file s ships into the folder dir. A folder that is not
@@ -134,17 +121,12 @@ func writeSkillFiles(s bundledSkill, dir string) error {
 }
 
 // skillPaths lists what an install of s into dir writes to or through: the
-// folder, each file, and each folder between.
+// folder and each file. A link anywhere between them is found from a file, as
+// resolvesInside looks at the nearest part of a path that exists.
 func skillPaths(s bundledSkill, dir string) []string {
 	paths := []string{dir}
 	for _, p := range s.relPaths() {
-		full := filepath.Join(dir, filepath.FromSlash(p))
-		for d := filepath.Dir(full); d != dir; d = filepath.Dir(d) {
-			if !slices.Contains(paths, d) {
-				paths = append(paths, d)
-			}
-		}
-		paths = append(paths, full)
+		paths = append(paths, filepath.Join(dir, filepath.FromSlash(p)))
 	}
 	return paths
 }
@@ -152,7 +134,7 @@ func skillPaths(s bundledSkill, dir string) []string {
 // printSkill writes a skill for --print: a SKILL.md as it is, a folder as every
 // file in turn, each under a header naming it.
 func printSkill(w io.Writer, s bundledSkill) error {
-	if len(s.files) == 1 {
+	if !s.isFolder() {
 		_, err := fmt.Fprint(w, s.skillMD())
 		return err
 	}
