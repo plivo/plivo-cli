@@ -3,6 +3,7 @@ package cmd
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -540,6 +541,25 @@ func TestAPICmd_queryPrintsRedacted(t *testing.T) {
 	got := hits()[before:]
 	if err != nil || len(got) != 1 || !strings.Contains(got[0].URL.RawQuery, "token=fake-tok-query") || strings.Contains(out, "fake-tok-query") {
 		t.Errorf("--explain --log-level debug: err %v, %d request(s), printed %q", err, len(got), out)
+	}
+}
+
+// A network error shows the request URL as the HTTP client printed it, escaped
+// again and quoted; the credential in its query is masked there too.
+func TestAPICmd_networkErrorMasksTheQuery(t *testing.T) {
+	setFakeCreds(t)
+	srv, _ := startAPIServer(t, 200, "application/json", `{}`)
+	pointAPIAtTestServer(t, srv)
+	srv.Close()
+	for _, path := range []string{"/Number/", "/Number/\u00e9", `/Number/a"b`, "/Number/a b"} {
+		err, _, _ := execCmd(t, "api", "GET", path, "--query", "token=fake-tok-neterr")
+		var ce *clierr.Error
+		if !errors.As(err, &ce) || ce.Code != clierr.CodeNetworkError {
+			t.Fatalf("%s: want a network error, got %v", path, err)
+		}
+		if strings.Contains(ce.Message+" "+fmt.Sprint(ce.Context), "fake-tok-neterr") {
+			t.Errorf("%s: the credential is in the error: %s %v", path, ce.Message, ce.Context)
+		}
 	}
 }
 

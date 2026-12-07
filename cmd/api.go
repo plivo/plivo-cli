@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/plivo/plivo-cli/internal/api"
@@ -214,10 +215,23 @@ func runAPI(cmd *cobra.Command, args []string) error {
 		// Transport-level failure — map to NETWORK_ERROR so the renderer +
 		// exit code stay consistent with the rest of the CLI.
 		// The error text carries the URL as sent, query included.
-		return clierr.NetworkError(shownURL, errors.New(strings.ReplaceAll(err.Error(), fullURL, shownURL)))
+		return clierr.NetworkError(shownURL, maskURLInError(err, fullURL))
 	}
 
 	return renderAPIResponse(resp, respBytes)
+}
+
+// maskURLInError returns err with the request URL in its text masked. The text
+// holds the URL as the HTTP client printed it, escaped again and quoted, so the
+// URL as given is not enough to find it.
+func maskURLInError(err error, fullURL string) error {
+	msg := strings.ReplaceAll(err.Error(), fullURL, redact.URL(fullURL))
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		msg = strings.ReplaceAll(msg, strconv.Quote(ue.URL), strconv.Quote(redact.URL(ue.URL)))
+		msg = strings.ReplaceAll(msg, ue.URL, redact.URL(ue.URL))
+	}
+	return errors.New(msg)
 }
 
 // resolveAPIMethodAndPath picks the HTTP method + path from positional args
