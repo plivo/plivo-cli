@@ -453,7 +453,7 @@ Flags:
       --hangup-url string      new hangup URL
       --ip-acl string          IP access control list uuid from the SIP Authentication API, POST /SipAuth/IpAccessControlList/ (not a plivo sip ip-acl one); with --sip-auth-type ip_acl or ip_acl_and_credential
       --message-url string     new message URL
-      --sip-auth-type string   how the app's SIP calls authenticate: ip_acl|credential|ip_acl_and_credential
+      --sip-auth-type string   how the app's SIP calls authenticate: ip_acl|credential|ip_acl_and_credential; none clears it
 ```
 
 ---
@@ -5165,7 +5165,7 @@ Flags:
 
 ```
       --ai-agent-stream-content-type string             ai-agent only: audio content type (API default audio/x-l16;rate=8000)
-      --ai-agent-stream-extra-headers stringArray       ai-agent only: custom header for the agent's WebSocket as key=value (repeatable)
+      --ai-agent-stream-extra-headers stringArray       ai-agent only: custom header for the agent's WebSocket as key=value (repeatable); not masked in --dry-run output, so no secrets in it
       --ai-agent-stream-service-url string              ai-agent only: WebSocket URL (ws:// or wss://) the agent's audio streams to (required for ai-agent)
       --ai-agent-stream-status-callback-method string   ai-agent only: GET|POST (API default POST)
       --ai-agent-stream-status-callback-url string      ai-agent only: URL that receives the stream's status events

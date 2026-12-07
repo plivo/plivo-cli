@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -73,6 +74,11 @@ var (
 
 var appSIPAuthTypes = []string{"ip_acl", "credential", "ip_acl_and_credential"}
 
+// appSIPAuthNone is the --sip-auth-type that clears an app's SIP authentication
+// (the API takes an empty sip_auth_type, which must be set before an assigned
+// credential or IP access control list can be deleted).
+const appSIPAuthNone = "none"
+
 var applicationUpdateCmd = &cobra.Command{
 	Use:   "update <app_id>",
 	Short: "Update an application",
@@ -118,7 +124,7 @@ func init() {
 	applicationUpdateCmd.Flags().StringVar(&appUpdateAnswerMethod, "answer-method", "", "GET|POST")
 	applicationUpdateCmd.Flags().StringVar(&appUpdateHangupURL, "hangup-url", "", "new hangup URL")
 	applicationUpdateCmd.Flags().StringVar(&appUpdateMessageURL, "message-url", "", "new message URL")
-	applicationUpdateCmd.Flags().StringVar(&appUpdateSIPAuthType, "sip-auth-type", "", "how the app's SIP calls authenticate: "+oneOf(appSIPAuthTypes))
+	applicationUpdateCmd.Flags().StringVar(&appUpdateSIPAuthType, "sip-auth-type", "", "how the app's SIP calls authenticate: "+oneOf(appSIPAuthTypes)+"; none clears it")
 	applicationUpdateCmd.Flags().StringVar(&appUpdateIPACL, "ip-acl", "", "IP access control list uuid from the SIP Authentication API, POST /SipAuth/IpAccessControlList/ (not a plivo sip ip-acl one); with --sip-auth-type ip_acl or ip_acl_and_credential")
 	applicationUpdateCmd.Flags().StringVar(&appUpdateCredential, "credential", "", "credential uuid from the SIP Authentication API, POST /SipAuth/Credential/ (not a plivo sip credentials one); with --sip-auth-type credential or ip_acl_and_credential")
 
@@ -249,10 +255,19 @@ func runAppGet(cmd *cobra.Command, args []string) error {
 // refuses a --sip-auth-type that does not match the --ip-acl and --credential
 // given, before any request.
 func appUpdateSIPAuth() (map[string]any, error) {
-	if err := validateEnum("sip-auth-type", &appUpdateSIPAuthType, appSIPAuthTypes...); err != nil {
+	if err := validateEnum("sip-auth-type", &appUpdateSIPAuthType, append(slices.Clone(appSIPAuthTypes), appSIPAuthNone)...); err != nil {
 		return nil, err
 	}
 	typ, acl, cred := appUpdateSIPAuthType, strings.TrimSpace(appUpdateIPACL), strings.TrimSpace(appUpdateCredential)
+	if typ == appSIPAuthNone {
+		switch {
+		case acl != "":
+			return nil, clierr.BadFlag("ip-acl", "can't be used with --sip-auth-type none")
+		case cred != "":
+			return nil, clierr.BadFlag("credential", "can't be used with --sip-auth-type none")
+		}
+		return map[string]any{"sip_auth_type": ""}, nil
+	}
 	needACL, needCred := typ != "credential", typ != "ip_acl"
 	switch {
 	case typ == "" && acl == "" && cred == "":

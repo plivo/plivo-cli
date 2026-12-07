@@ -12,7 +12,7 @@ Flags:
   -h, --help                   help for update
       --ip-acl string          IP access control list uuid from the SIP Authentication API, POST /SipAuth/IpAccessControlList/ (not a plivo sip ip-acl one); with --sip-auth-type ip_acl or ip_acl_and_credential
       --message-url string     new message URL
-      --sip-auth-type string   how the app's SIP calls authenticate: ip_acl|credential|ip_acl_and_credential
+      --sip-auth-type string   how the app's SIP calls authenticate: ip_acl|credential|ip_acl_and_credential; none clears it
 
 Global Flags:
       --dry-run            preview requests and local changes without sending or writing anything

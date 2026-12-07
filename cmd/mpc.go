@@ -161,7 +161,7 @@ func init() {
 	af.StringVar(&mpcPartAddAIType, "ai-agent-stream-content-type", "", "ai-agent only: audio content type (API default audio/x-l16;rate=8000)")
 	af.StringVar(&mpcPartAddAICallback, "ai-agent-stream-status-callback-url", "", "ai-agent only: URL that receives the stream's status events")
 	af.StringVar(&mpcPartAddAIMethod, "ai-agent-stream-status-callback-method", "", "ai-agent only: GET|POST (API default POST)")
-	af.StringArrayVar(&mpcPartAddAIExtraHdrs, "ai-agent-stream-extra-headers", nil, "ai-agent only: custom header for the agent's WebSocket as key=value (repeatable)")
+	af.StringArrayVar(&mpcPartAddAIExtraHdrs, "ai-agent-stream-extra-headers", nil, "ai-agent only: custom header for the agent's WebSocket as key=value (repeatable); not masked in --dry-run output, so no secrets in it")
 
 	mpcParticipantCmd.AddCommand(mpcPartListCmd, mpcPartAddCmd, mpcPartKickCmd,
 		mpcPartMuteCmd, mpcPartUnmuteCmd, mpcPartHoldCmd, mpcPartUnholdCmd)
