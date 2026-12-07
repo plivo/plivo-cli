@@ -33,7 +33,7 @@ func sensitiveKey(k string) bool {
 	if dec, err := url.QueryUnescape(k); err == nil {
 		k = dec
 	}
-	k = strings.ToLower(strings.TrimSpace(k))
+	k = strings.ReplaceAll(strings.ToLower(strings.TrimSpace(k)), "-", "_") // X-Auth-Token
 	// The ID of a credential is not the credential: it is how an application
 	// names the one it uses, and a preview that hides it cannot be checked.
 	if k == "credential_uuid" || k == "credential_id" {
@@ -45,14 +45,16 @@ func sensitiveKey(k string) bool {
 		"secret", "api_key", "apikey",
 		"credential", "private_key", "privatekey",
 		"access_token", "accesstoken", "refresh_token",
-		"token", "authorization", "sip_pass",
+		"sip_pass",
 	} {
 		if strings.Contains(k, needle) {
 			return true
 		}
 	}
-	// Too short to match as a part of a name: "auth_id" is an ID, not a secret.
-	return k == "auth" || k == "pass"
+	// Whole names, or the end of one: max_tokens, token_count and auth_id are not
+	// secrets, and authorization_url is a URL.
+	return k == "auth" || k == "pass" || k == "authorization" ||
+		strings.HasSuffix(k, "token") || strings.HasSuffix(k, "_authorization")
 }
 
 // walk redacts sensitive values in place, at any depth.

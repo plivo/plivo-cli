@@ -131,8 +131,13 @@ func TestBodyMasksTokenAuthorizationAndShortKeys(t *testing.T) {
 			t.Errorf("secret survived: %q -> %q", in, got)
 		}
 	}
-	if got := String(`{"auth_id":"MAXXXX","author":"sam","pass_through":"y"}`); !strings.Contains(got, "MAXXXX") || !strings.Contains(got, "sam") || !strings.Contains(got, `"pass_through":"y"`) {
-		t.Errorf("an ID or a plain word was masked: %s", got)
+	if got := String(`{"auth_id":"MAXXXX","author":"sam","pass_through":"y","max_tokens":256,"token_count":3,"authorization_url":"https://x"}`); !strings.Contains(got, "MAXXXX") ||
+		!strings.Contains(got, "sam") || !strings.Contains(got, `"pass_through":"y"`) || !strings.Contains(got, `"max_tokens":256`) ||
+		!strings.Contains(got, `"token_count":3`) || !strings.Contains(got, `"authorization_url":"https://x"`) {
+		t.Errorf("an ID, a plain word or a count was masked: %s", got)
+	}
+	if got := String(`{"X-Auth-Token":"s3cret-a","bearer_token":"s3cret-b"}`); strings.Contains(got, "s3cret") {
+		t.Errorf("a hyphenated or compound token key survived: %s", got)
 	}
 }
 
