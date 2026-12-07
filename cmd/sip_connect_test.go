@@ -166,26 +166,28 @@ func TestSIPConnectPlan_direction(t *testing.T) {
 			[]string{"uris create --name livekit-in", "--direction inbound", route},
 			step3,
 			[]string{"Fill in <uri_uuid> and <inbound_trunk_id> (the trunk_id from step 2) from the earlier steps' output.",
-				"<project> is the subdomain"},
-			[]string{"SIP_PASSWORD", "recommended: add --secure", "<credential_uuid>"}},
+				"<project> is the subdomain", "set up an inbound trunk and a dispatch rule"},
+			[]string{"SIP_PASSWORD", "recommended: add --secure", "<credential_uuid>", "create an outbound trunk"}},
 		{"livekit outbound", "livekit", "outbound",
 			[]string{"credentials create --name livekit-out", "--direction outbound --platform livekit --credential <credential_uuid>"},
 			routed,
 			[]string{"Fill in <credential_uuid> from step 1's output.", "Step 1 reads the password from $SIP_PASSWORD",
-				"recommended: add --secure to step 2 "},
-			[]string{"<project>", "<uri_uuid>", "<inbound_trunk_id>", "step 3"}},
+				"recommended: add --secure to step 2 ", "create an outbound trunk"},
+			[]string{"<project>", "<uri_uuid>", "<inbound_trunk_id>", "step 3", "dispatch rule"}},
 		{"vapi inbound", "vapi", "inbound",
 			[]string{"uris create --name vapi-in", "--direction inbound", route},
 			step3,
 			[]string{"Fill in <uri_uuid> and <inbound_trunk_id> (the trunk_id from step 2) from the earlier steps' output.",
-				"Vapi EU: add --uri sip.eu.vapi.ai to step 1 (the preset adds ;transport=udp), from Vapi's docs."},
-			[]string{"--ip", "<ipacl_uuid>"}},
+				"Vapi EU: add --uri sip.eu.vapi.ai to step 1 (the preset adds ;transport=udp), from Vapi's docs.",
+				"register your Plivo number"},
+			[]string{"--ip", "<ipacl_uuid>", "set up outbound calling"}},
 		{"vapi outbound", "vapi", "outbound",
 			[]string{"ip-acl create --name vapi-out", "--direction outbound --platform vapi --ip-acl <ipacl_uuid>"},
 			routed,
 			[]string{"Fill in <ipacl_uuid> from step 1's output.",
-				"Vapi EU: add --ip 63.182.83.170/32 to step 1 in place of the preset's addresses, from Vapi's docs."},
-			[]string{"--uri sip.eu", "<uri_uuid>", "<inbound_trunk_id>"}},
+				"Vapi EU: add --ip 63.182.83.170/32 to step 1 in place of the preset's addresses, from Vapi's docs.",
+				"set up outbound calling"},
+			[]string{"--uri sip.eu", "<uri_uuid>", "<inbound_trunk_id>", "register your Plivo number"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setFakeCreds(t)
@@ -343,6 +345,34 @@ func TestSIPConnectPlan_indiaNumbers(t *testing.T) {
 			}
 			if !strings.Contains(strings.Join(plan.NextActions, "\n"), "India: Indian numbers on") {
 				t.Errorf("next_actions should carry the India requirement: %v", plan.NextActions)
+			}
+		})
+	}
+}
+
+// A host the user passes for an Indian number replaces the India host in the
+// URI step, so the plan says when it is not the platform's India host.
+func TestSIPConnectPlan_indiaNumberWithOwnURI(t *testing.T) {
+	for _, tc := range []struct {
+		name, platform, uri string
+		warns               bool
+	}{
+		{"livekit global host", "livekit", "my-proj.sip.livekit.cloud", true},
+		{"livekit india host", "livekit", "my-proj.india.sip.livekit.cloud", false},
+		{"elevenlabs india host", "elevenlabs", "sip.rtc.in.residency.elevenlabs.io", false},
+		{"elevenlabs global host", "elevenlabs", "sip.rtc.elevenlabs.io", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setFakeCreds(t)
+			complianceServer(t, complianceFixture{number: indiaNumberWithApp, app: `{"compliance":{"status":"accepted"}}`})
+			err, stdout, _ := execCmd(t, "sip", "connect", "plan", "--number", "+"+indiaNumber, "--platform", tc.platform,
+				"--uri", tc.uri, "-o", "json")
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			plan := decodeConnectPlan(t, stdout)
+			if got := strings.Contains(strings.Join(plan.NextActions, "\n"), "is not "); got != tc.warns {
+				t.Errorf("warning printed = %v, want %v:\n%v", got, tc.warns, plan.NextActions)
 			}
 		})
 	}

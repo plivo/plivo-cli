@@ -373,9 +373,26 @@ func (c *connectPlan) build(p *sipPlatform, digits, userURI string) {
 	}
 	if strings.HasPrefix(digits, "91") {
 		c.NextActions = append(c.NextActions, "India: Indian numbers on "+p.label+" "+p.india)
+		if userURI != "" && st.uri != 0 && p.indiaHost != "" && !p.isIndiaHost(userURI) {
+			c.NextActions = append(c.NextActions, "India: --uri "+userURI+" is not "+p.label+"'s India host; use "+p.indiaHost+" or calls fail to connect.")
+		}
 	}
-	c.NextActions = append(c.NextActions, p.steps...)
+	for _, s := range p.steps {
+		if s.dir == "" || (s.dir == dirInbound && st.inbound != 0) || (s.dir == dirOutbound && st.outbound != 0) {
+			c.NextActions = append(c.NextActions, s.text)
+		}
+	}
 	c.NextActions = append(c.NextActions, "Plivo's "+p.label+" guide: "+p.guideURL())
+}
+
+// isIndiaHost reports whether the --uri value is the platform's India host,
+// where indiaHost may name the project as <project>.
+func (p *sipPlatform) isIndiaHost(uri string) bool {
+	host, _, _ := strings.Cut(uri, ";")
+	if _, suffix, ok := strings.Cut(p.indiaHost, "<project>"); ok {
+		return strings.HasSuffix(host, suffix)
+	}
+	return host == p.indiaHost
 }
 
 // shellArg quotes a value that a shell would split or expand, such as the ;
