@@ -150,6 +150,31 @@ func TestSkillFolder_releasedVersionIsReplacedWithoutForce(t *testing.T) {
 	}
 }
 
+// A later version can drop a file. The copy of the version before it holds that
+// file, so it is read whole, or its digest never matches and `skill update`
+// would keep an untouched copy as if it were edited.
+func TestSkillFolder_copyOfAVersionThatHadAFileTheNewOneDropped(t *testing.T) {
+	s, root := demoSkill(), t.TempDir()
+	dir := filepath.Join(root, s.dirName)
+	older := map[string]string{
+		"SKILL.md":          "---\nname: plivo-demo\n---\nolder\n",
+		"references/a.md":   "alpha\n",
+		"references/old.md": "dropped in the next version\n",
+	}
+	for rel, c := range older {
+		writeFolderFile(t, dir, rel, c)
+	}
+	shipFolderVersion(t, s.dirName, older)
+
+	if err := installDemo(t, s, root, false, false); err != nil {
+		t.Fatalf("an untouched copy of the version before was refused: %v", err)
+	}
+	wantSkillFiles(t, dir, s)
+	if !fileIs(t, filepath.Join(dir, "references", "old.md"), older["references/old.md"]) {
+		t.Error("the dropped file was removed; files the skill no longer ships stay")
+	}
+}
+
 func TestSkillFolder_pathsAndGuardCoverEveryFile(t *testing.T) {
 	s := demoSkill()
 	dir := filepath.Join(t.TempDir(), "repo", "skills", s.dirName)

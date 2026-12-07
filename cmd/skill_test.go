@@ -749,6 +749,13 @@ func TestSkillHashes_listEveryBundledSkill(t *testing.T) {
 		if !slices.Contains(shippedSkillHashes[s.dirName], skills.FolderDigest(s.files)) {
 			t.Errorf("%s: the bundled SKILL.md is not in cmd/skill_hashes.go; run `make skill-hashes`", s.selector)
 		}
+		if s.isFolder() {
+			for p := range s.files {
+				if !slices.Contains(shippedSkillPaths[s.dirName], p) {
+					t.Errorf("%s: %s is not in shippedSkillPaths; run `make skill-hashes`", s.selector, p)
+				}
+			}
+		}
 	}
 	for dir := range shippedSkillHashes {
 		if !slices.ContainsFunc(bundledSkills, func(s bundledSkill) bool { return s.dirName == dir }) {

@@ -60,10 +60,13 @@ func main() {
 	b.WriteString("// the skill that has been on main, plus the bundled one (CRLF read as LF).\n")
 	b.WriteString("var shippedSkillHashes = map[string][]string{\n")
 	total, onRef := 0, 0
+	folderPaths := map[string][]string{}
 	for _, s := range bundled {
 		past, current := history, currentFile
+		paths := map[string]bool{}
 		if s.folder {
-			past, current = folderHistory, currentFolder
+			past = func(ref, dir string) (map[string]bool, error) { return folderHistory(ref, dir, paths) }
+			current = func(dir string) (string, error) { return currentFolder(dir, paths) }
 		}
 		sums, err := past(*ref, s.src)
 		if err != nil {
@@ -94,6 +97,21 @@ func main() {
 		}
 		b.WriteString("\t},\n")
 		total += len(sorted)
+		if s.folder {
+			folderPaths[s.dir] = slices.Sorted(maps.Keys(paths))
+		}
+	}
+	b.WriteString("}\n\n")
+	b.WriteString("// shippedSkillPaths lists, per folder skill, every file path any version of it has\n")
+	b.WriteString("// shipped, so an installed copy of an older version is read whole even after a\n")
+	b.WriteString("// later version dropped or renamed a file.\n")
+	b.WriteString("var shippedSkillPaths = map[string][]string{\n")
+	for _, dir := range slices.Sorted(maps.Keys(folderPaths)) {
+		fmt.Fprintf(&b, "\t%q: {\n", dir)
+		for _, p := range folderPaths[dir] {
+			fmt.Fprintf(&b, "\t\t%q,\n", p)
+		}
+		b.WriteString("\t},\n")
 	}
 	b.WriteString("}\n")
 	// A skill new on this branch has no version on ref yet, but every skill
@@ -150,18 +168,22 @@ func currentFile(path string) (string, error) {
 }
 
 // currentFolder is the folder digest of the skill folder as `go run` embedded it,
-// which is the working tree.
-func currentFolder(dir string) (string, error) {
+// which is the working tree. Its file paths are added to paths.
+func currentFolder(dir string, paths map[string]bool) (string, error) {
 	files, err := skills.Files(path.Base(dir))
 	if err != nil {
 		return "", err
+	}
+	for p := range files {
+		paths[p] = true
 	}
 	return skills.FolderDigest(files), nil
 }
 
 // folderHistory returns the folder digest of every version of the skill folder
-// dir in ref's history, none for a skill ref does not have yet.
-func folderHistory(ref, dir string) (map[string]bool, error) {
+// dir in ref's history, none for a skill ref does not have yet. The file paths of
+// every version are added to paths.
+func folderHistory(ref, dir string, paths map[string]bool) (map[string]bool, error) {
 	revs, err := git("rev-list", "--full-history", ref, "--", dir)
 	if err != nil {
 		return nil, err
@@ -186,6 +208,9 @@ func folderHistory(ref, dir string) (map[string]bool, error) {
 		}
 		if len(files) > 0 {
 			sums[skills.FolderDigest(files)] = true
+			for p := range files {
+				paths[p] = true
+			}
 		}
 	}
 	if len(sums) == 0 && exec.Command("git", "cat-file", "-e", ref+":"+dir).Run() == nil {

@@ -28,12 +28,17 @@ func (s bundledSkill) relPaths() []string {
 	return slices.Concat([]string{skillFileName}, paths[:i], paths[i+1:])
 }
 
-// installedFiles reads, from the skill folder dir, the files s ships that are
-// there. A file the user added is not read: it is theirs, and it neither makes
-// the copy edited nor gets replaced.
+// installedFiles reads, from the skill folder dir, the files s ships and the
+// ones an earlier version shipped (shippedSkillPaths), so a copy of an older
+// version is read whole and its digest can match even after a later version
+// dropped a file. A file the user added is not read: it is theirs, and it
+// neither makes the copy edited nor gets replaced.
 func installedFiles(s bundledSkill, dir string) map[string]string {
 	got := map[string]string{}
-	for p := range s.files {
+	for _, p := range slices.Concat(slices.Collect(maps.Keys(s.files)), shippedSkillPaths[s.dirName]) {
+		if _, done := got[p]; done {
+			continue
+		}
 		if b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(p))); err == nil {
 			got[p] = string(b)
 		}
@@ -83,7 +88,10 @@ func skillEdited(s bundledSkill, got map[string]string) bool {
 // be a link npx skills made, and may hold files of the user's own, which stay.
 func writeSkill(s bundledSkill, dir string) error {
 	if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) {
-		return writeSkillFiles(s, dir)
+		if err := writeSkillFiles(s, dir); err != nil {
+			return fmt.Errorf("%w (the folder may hold some new files and the old SKILL.md: fix the cause and run again with --force)", err)
+		}
+		return nil
 	}
 	parent := filepath.Dir(dir)
 	if err := os.MkdirAll(parent, 0o755); err != nil {
