@@ -257,6 +257,7 @@ func TestSkillFolder_editToAFileAddedLaterIsKept(t *testing.T) {
 		{"an edit to a file the next version added", func(t *testing.T, dir string) string {
 			writeFolderFile(t, dir, "SKILL.md", "x\n")
 			writeFolderFile(t, dir, "references/a.md", "alpha\n")
+			writeFolderFile(t, dir, "references/deep/b.md", "beta of the next version\n")
 			return writeFolderFile(t, dir, "references/deep/b.md", "my own beta\n")
 		}},
 		{"the user's own file at a path the skill starts to ship", func(t *testing.T, dir string) string {

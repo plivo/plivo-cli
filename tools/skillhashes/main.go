@@ -76,6 +76,18 @@ func main() {
 				fail(err)
 			}
 			digests.add(files)
+			if s.legacy != "" { // a skill that was one file before it became a folder
+				old, err := history(*ref, s.legacy)
+				if err != nil {
+					fail(err)
+				}
+				if digests["SKILL.md"] == nil {
+					digests["SKILL.md"] = map[string]bool{}
+				}
+				for h := range old {
+					digests["SKILL.md"][h] = true
+				}
+			}
 			folders[s.dir] = digests
 			continue
 		}
