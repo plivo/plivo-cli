@@ -561,6 +561,15 @@ func TestAPICmd_networkErrorMasksTheQuery(t *testing.T) {
 			t.Errorf("%s: the credential is in the error: %s %v", path, ce.Message, ce.Context)
 		}
 	}
+	// A quote or backslash in the query itself is escaped by the client's own
+	// quoting, a third spelling of the URL.
+	for _, value := range []string{`fake"tok-neterr`, `fake\tok-neterr`, "fake\u200btok-neterr"} {
+		err, _, _ := execCmd(t, "api", "GET", "/Number/", "--query", "token="+value)
+		var ce *clierr.Error
+		if !errors.As(err, &ce) || strings.Contains(ce.Message+" "+fmt.Sprint(ce.Context), "tok-neterr") {
+			t.Errorf("token=%q: the credential is in the error or it is not a network error: %v", value, err)
+		}
+	}
 }
 
 func TestAPICmd_POST_withYes_callsUpstream(t *testing.T) {

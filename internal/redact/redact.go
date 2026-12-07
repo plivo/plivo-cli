@@ -51,10 +51,14 @@ func sensitiveKey(k string) bool {
 			return true
 		}
 	}
-	// Whole names, or the end of one: max_tokens, token_count and auth_id are not
-	// secrets, and authorization_url is a URL.
-	return k == "auth" || k == "pass" || k == "authorization" ||
-		strings.HasSuffix(k, "token") || strings.HasSuffix(k, "_authorization")
+	// token and authorization match anywhere in a key (tokens, token_value,
+	// authorization_header), less the names that count or locate something.
+	if strings.HasSuffix(k, "_tokens") || strings.HasPrefix(k, "token_count") || strings.HasPrefix(k, "tokens_") ||
+		strings.HasPrefix(k, "tokenization") || k == "authorization_url" {
+		return false
+	}
+	// auth and pass are too short to match inside a name: auth_id is an ID.
+	return k == "auth" || k == "pass" || strings.Contains(k, "token") || strings.Contains(k, "authorization")
 }
 
 // walk redacts sensitive values in place, at any depth.

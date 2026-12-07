@@ -136,8 +136,22 @@ func TestBodyMasksTokenAuthorizationAndShortKeys(t *testing.T) {
 		!strings.Contains(got, `"token_count":3`) || !strings.Contains(got, `"authorization_url":"https://x"`) {
 		t.Errorf("an ID, a plain word or a count was masked: %s", got)
 	}
-	if got := String(`{"X-Auth-Token":"s3cret-a","bearer_token":"s3cret-b"}`); strings.Contains(got, "s3cret") {
-		t.Errorf("a hyphenated or compound token key survived: %s", got)
+	if got := String(`{"X-Auth-Token":"s3cret-a","bearer_token":"s3cret-b","api-key":"s3cret-c","sip-pass":"s3cret-d","private-key":"s3cret-e"}`); strings.Contains(got, "s3cret") {
+		t.Errorf("a hyphenated or compound credential key survived: %s", got)
+	}
+	// Any key that holds token or authorization is a credential, whatever its other words.
+	for _, in := range []string{
+		`{"authorization_header":"Bearer s3cret-a"}`, `{"authorizationHeader":"s3cret-a"}`, `{"authorization_code":"s3cret-a"}`,
+		`{"tokens":{"access":"s3cret-a","refresh":"s3cret-b"}}`, `{"token_value":"s3cret-a"}`, `{"tokenValue":"s3cret-a"}`,
+		`{"id_token_hint":"s3cret-a"}`, `{"token_string":"s3cret-a"}`, `tokens=s3cret-a&x=1`,
+	} {
+		if got := String(in); strings.Contains(got, "s3cret") {
+			t.Errorf("secret survived: %q -> %q", in, got)
+		}
+	}
+	// Names that count or locate something are not credentials.
+	if got := String(`{"input_tokens":3,"total_tokens":9,"tokens_remaining":1,"tokenization":"x","authorization_url":"https://x"}`); strings.Count(got, "[REDACTED]") != 0 {
+		t.Errorf("a count or a URL was masked: %s", got)
 	}
 }
 
