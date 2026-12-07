@@ -118,3 +118,35 @@ func TestBodyKeepsNumbersAndCredentialIDs(t *testing.T) {
 		t.Errorf("form body: %s", form)
 	}
 }
+
+// Keys that name a secret by a short or plain word are masked, and an ID that
+// only starts like one is not.
+func TestBodyMasksTokenAuthorizationAndShortKeys(t *testing.T) {
+	for _, in := range []string{
+		`{"token":"s3cret-a"}`, `{"id_token":"s3cret-a"}`, `{"Authorization":"s3cret-a"}`,
+		`{"sip_pass":"s3cret-a"}`, `{"auth":"s3cret-a"}`, `{"pass":"s3cret-a"}`,
+		`token=s3cret-a&x=1`, `authorization=s3cret-a`,
+	} {
+		if got := String(in); strings.Contains(got, "s3cret-a") {
+			t.Errorf("secret survived: %q -> %q", in, got)
+		}
+	}
+	if got := String(`{"auth_id":"MAXXXX","author":"sam","pass_through":"y"}`); !strings.Contains(got, "MAXXXX") || !strings.Contains(got, "sam") || !strings.Contains(got, `"pass_through":"y"`) {
+		t.Errorf("an ID or a plain word was masked: %s", got)
+	}
+}
+
+func TestURL(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"https://api.plivo.com/v1/Account/MA1/Number/", "https://api.plivo.com/v1/Account/MA1/Number/"},
+		{"https://h/p?limit=5&token=abc&auth_token=def", "https://h/p?limit=5&token=[REDACTED]&auth_token=[REDACTED]"},
+		{"https://h/p?api_key=k1#frag", "https://h/p?api_key=[REDACTED]#frag"},
+		{"https://user:hunter2@h/p?x=1", "https://user:[REDACTED]@h/p?x=1"},
+		{"https://user@h/p", "https://user@h/p"},
+		{"not a url", "not a url"},
+	} {
+		if got := URL(tc.in); got != tc.want {
+			t.Errorf("URL(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}

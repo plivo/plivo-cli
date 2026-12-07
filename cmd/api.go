@@ -176,17 +176,17 @@ func runAPI(cmd *cobra.Command, args []string) error {
 
 	// What is printed is redacted, like every other body the CLI shows; what is
 	// sent below is bodyBytes as given.
-	shown := redact.Body(bodyBytes)
+	shown, shownURL := redact.Body(bodyBytes), redact.URL(fullURL)
 
 	if explainFlag {
-		fmt.Fprintf(os.Stderr, "Will %s %s\n", method, fullURL)
+		fmt.Fprintf(os.Stderr, "Will %s %s\n", method, shownURL)
 		if len(shown) > 0 {
 			fmt.Fprintf(os.Stderr, "  body: %s\n", string(shown))
 		}
 	}
 
 	if dryRun {
-		fmt.Fprintf(os.Stderr, "[dry-run] %s %s\n", method, fullURL)
+		fmt.Fprintf(os.Stderr, "[dry-run] %s %s\n", method, shownURL)
 		if len(shown) > 0 {
 			var pretty bytes.Buffer
 			if json.Indent(&pretty, shown, "  ", "  ") == nil {
@@ -199,7 +199,7 @@ func runAPI(cmd *cobra.Command, args []string) error {
 	}
 
 	if logLevel == "debug" {
-		fmt.Fprintf(os.Stderr, "[%s] %s\n", method, fullURL)
+		fmt.Fprintf(os.Stderr, "[%s] %s\n", method, shownURL)
 		if len(shown) > 0 {
 			fmt.Fprintf(os.Stderr, "  body: %s\n", string(shown))
 		}
@@ -213,7 +213,8 @@ func runAPI(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		// Transport-level failure — map to NETWORK_ERROR so the renderer +
 		// exit code stay consistent with the rest of the CLI.
-		return clierr.NetworkError(fullURL, err)
+		// The error text carries the URL as sent, query included.
+		return clierr.NetworkError(shownURL, errors.New(strings.ReplaceAll(err.Error(), fullURL, shownURL)))
 	}
 
 	return renderAPIResponse(resp, respBytes)

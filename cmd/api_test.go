@@ -525,6 +525,24 @@ func TestAPICmd_bodyPrintsRedacted(t *testing.T) {
 	}
 }
 
+// A credential in the query string is printed masked too, in --dry-run,
+// --explain and debug output; the request still carries it as given.
+func TestAPICmd_queryPrintsRedacted(t *testing.T) {
+	setFakeCreds(t)
+	srv, hits := startAPIServer(t, 200, "application/json", `{}`)
+	pointAPIAtTestServer(t, srv)
+	before := len(hits())
+	err, _, dry := execCmd(t, "api", "GET", "/Number/", "--query", "token=fake-tok-query", "--query", "limit=5", "--dry-run")
+	if err != nil || len(hits()) != before || strings.Contains(dry, "fake-tok-query") || !strings.Contains(dry, "token=[REDACTED]") || !strings.Contains(dry, "limit=5") {
+		t.Errorf("--dry-run: err %v, %d request(s), printed %q", err, len(hits())-before, dry)
+	}
+	err, _, out := execCmd(t, "api", "GET", "/Number/", "--query", "token=fake-tok-query", "--explain", "--log-level", "debug")
+	got := hits()[before:]
+	if err != nil || len(got) != 1 || !strings.Contains(got[0].URL.RawQuery, "token=fake-tok-query") || strings.Contains(out, "fake-tok-query") {
+		t.Errorf("--explain --log-level debug: err %v, %d request(s), printed %q", err, len(got), out)
+	}
+}
+
 func TestAPICmd_POST_withYes_callsUpstream(t *testing.T) {
 	setFakeCreds(t)
 	srv, hits := startAPIServer(t, 201, "application/json", `{"api_id":"abc","message_uuid":["uuid-1"]}`)

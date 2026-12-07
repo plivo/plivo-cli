@@ -279,7 +279,7 @@ func (c *Client) Do(method, fullURL string, body any, queryParams url.Values, ou
 	}
 
 	if c.DryRun {
-		fmt.Fprintf(os.Stderr, "[dry-run] %s %s\n", method, fullURL)
+		fmt.Fprintf(os.Stderr, "[dry-run] %s %s\n", method, redact.URL(fullURL))
 		if len(bodyBytes) > 0 {
 			// Redacted: --dry-run is routinely pasted into tickets and chat.
 			safe := redact.Body(bodyBytes)
@@ -372,7 +372,7 @@ func (c *Client) DoMultipart(method, fullURL string, dataJSON []byte, files map[
 		return nil, c.badPart
 	}
 	if c.DryRun {
-		fmt.Fprintf(os.Stderr, "[dry-run] %s %s (multipart/form-data)\n", method, fullURL)
+		fmt.Fprintf(os.Stderr, "[dry-run] %s %s (multipart/form-data)\n", method, redact.URL(fullURL))
 		if len(dataJSON) > 0 {
 			var pretty bytes.Buffer
 			if json.Indent(&pretty, dataJSON, "  ", "  ") == nil {

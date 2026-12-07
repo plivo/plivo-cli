@@ -45,12 +45,14 @@ func sensitiveKey(k string) bool {
 		"secret", "api_key", "apikey",
 		"credential", "private_key", "privatekey",
 		"access_token", "accesstoken", "refresh_token",
+		"token", "authorization", "sip_pass",
 	} {
 		if strings.Contains(k, needle) {
 			return true
 		}
 	}
-	return false
+	// Too short to match as a part of a name: "auth_id" is an ID, not a secret.
+	return k == "auth" || k == "pass"
 }
 
 // walk redacts sensitive values in place, at any depth.
@@ -108,13 +110,38 @@ func Body(body []byte) []byte {
 	if !bytes.Contains(body, []byte("=")) {
 		return body
 	}
-	return formValue.ReplaceAllFunc(body, func(m []byte) []byte {
+	return maskForm(body)
+}
+
+// maskForm replaces the value of every credential-named key=value pair.
+func maskForm(form []byte) []byte {
+	return formValue.ReplaceAllFunc(form, func(m []byte) []byte {
 		i := bytes.IndexByte(m, '=')
 		if i < 0 || !sensitiveKey(string(m[:i])) {
 			return m
 		}
 		return append(m[:i+1:i+1], []byte(Placeholder)...)
 	})
+}
+
+// userinfoPassword matches the password of a URL's user:password@host.
+var userinfoPassword = regexp.MustCompile(`(://[^/?#@:]*:)[^/?#@]*@`)
+
+// URL returns rawURL with the value of every credential-named query parameter
+// replaced, and the password of its user:password@ part. A URL is printed by
+// --dry-run, --explain and debug output and by error messages, which end up in
+// tickets, CI logs and transcripts like a body does.
+func URL(rawURL string) string {
+	base, query, hasQuery := strings.Cut(rawURL, "?")
+	base = userinfoPassword.ReplaceAllString(base, "${1}"+Placeholder+"@")
+	if !hasQuery {
+		return base
+	}
+	fragment := ""
+	if i := strings.IndexByte(query, '#'); i >= 0 {
+		query, fragment = query[:i], query[i:]
+	}
+	return base + "?" + string(maskForm([]byte(query))) + fragment
 }
 
 // String is Body for callers holding a string.
