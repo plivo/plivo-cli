@@ -391,6 +391,10 @@ func TestSIPConnectPlan_indiaNumberWithOwnURI(t *testing.T) {
 		{"livekit india host", "livekit", "my-proj.india.sip.livekit.cloud", false},
 		{"elevenlabs india host", "elevenlabs", "sip.rtc.in.residency.elevenlabs.io", false},
 		{"elevenlabs global host", "elevenlabs", "sip.rtc.elevenlabs.io", true},
+		{"elevenlabs india host as a sip uri", "elevenlabs", "sip:sip.rtc.in.residency.elevenlabs.io", false},
+		{"elevenlabs india host with a port", "elevenlabs", "sip.rtc.in.residency.elevenlabs.io:5061", false},
+		{"elevenlabs india host in capitals", "elevenlabs", "SIP.RTC.IN.RESIDENCY.ELEVENLABS.IO", false},
+		{"livekit india host with a port", "livekit", "p1.india.sip.livekit.cloud:5061", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setFakeCreds(t)

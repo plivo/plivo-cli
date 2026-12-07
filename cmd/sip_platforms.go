@@ -111,7 +111,8 @@ var sipPlatforms = []sipPlatform{
 		steps: []sipPlatformStep{
 			{"", "In Retell, import the number in E.164 with Termination URI set to the Plivo outbound trunk's trunk_domain, " +
 				"the credential's username and password, and Outbound Transport TCP (TLS if the trunk is secure)."},
-			{"", "In Retell, bind an inbound agent and an outbound agent to the number."},
+			{dirInbound, "In Retell, bind an inbound agent to the number."},
+			{dirOutbound, "In Retell, bind an outbound agent to the number."},
 		},
 		guide: "retell", verified: "2026-10-08",
 	},

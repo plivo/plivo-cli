@@ -395,11 +395,18 @@ func (c *connectPlan) build(p *sipPlatform, digits, userURI string) {
 // isIndiaHost reports whether the --uri value is the platform's India host,
 // where indiaHost may name the project as <project>.
 func (p *sipPlatform) isIndiaHost(uri string) bool {
-	host, _, _ := strings.Cut(uri, ";")
-	if _, suffix, ok := strings.Cut(p.indiaHost, "<project>"); ok {
+	host := strings.ToLower(strings.TrimSpace(uri))
+	host = strings.TrimPrefix(strings.TrimPrefix(host, "sips:"), "sip:")
+	host, _, _ = strings.Cut(host, ";")
+	if i := strings.LastIndexByte(host, '@'); i >= 0 {
+		host = host[i+1:]
+	}
+	host, _, _ = strings.Cut(host, ":") // a port
+	indiaHost := strings.ToLower(p.indiaHost)
+	if _, suffix, ok := strings.Cut(indiaHost, "<project>"); ok {
 		return strings.HasSuffix(host, suffix)
 	}
-	return host == p.indiaHost
+	return host == indiaHost
 }
 
 // shellArg quotes a value that a shell would split or expand, such as the ;
