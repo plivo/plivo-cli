@@ -34,6 +34,11 @@ func sensitiveKey(k string) bool {
 		k = dec
 	}
 	k = strings.ToLower(strings.TrimSpace(k))
+	// The ID of a credential is not the credential: it is how an application
+	// names the one it uses, and a preview that hides it cannot be checked.
+	if k == "credential_uuid" || k == "credential_id" {
+		return false
+	}
 	for _, needle := range []string{
 		"password", "passwd", "pwd",
 		"auth_token", "authtoken",
@@ -75,21 +80,30 @@ var formValue = regexp.MustCompile(`([A-Za-z0-9_%\-.]+)=([^&\s]*)`)
 
 // Body returns body with credential values replaced.
 //
-// JSON is redacted structurally at any nesting depth. Anything else is treated
-// as a urlencoded form. A body that parses as neither is returned unchanged
-// rather than guessed at, since mangling it would make debugging worse without
-// making it safer.
+// JSON is redacted structurally at any nesting depth, with numbers kept as
+// written. A body that starts like JSON but does not parse is hidden whole:
+// without a structure there is no telling a password from the text around it
+// (an unescaped quote in a password breaks the JSON and leaves it in the clear).
+// Anything else is treated as a urlencoded form, and a body that is neither is
+// returned unchanged rather than guessed at, since mangling it would make
+// debugging worse without making it safer.
 func Body(body []byte) []byte {
-	if len(bytes.TrimSpace(body)) == 0 {
+	trimmed := bytes.TrimSpace(body)
+	if len(trimmed) == 0 {
 		return body
 	}
 	var parsed any
-	if err := json.Unmarshal(body, &parsed); err == nil {
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
+	dec.UseNumber()
+	if err := dec.Decode(&parsed); err == nil && !dec.More() {
 		out, err := output.Marshal(walk(parsed))
 		if err == nil {
 			return out
 		}
 		return body
+	}
+	if trimmed[0] == '{' || trimmed[0] == '[' {
+		return []byte(Placeholder + " (not valid JSON, so not shown)")
 	}
 	if !bytes.Contains(body, []byte("=")) {
 		return body

@@ -85,3 +85,36 @@ func TestSecrets(t *testing.T) {
 		}
 	}
 }
+
+// A password with an unescaped quote breaks the JSON around it. With no
+// structure to go by, the whole body is hidden: the password must not survive.
+func TestBodyHidesJSONThatDoesNotParse(t *testing.T) {
+	for _, in := range []string{
+		`{"username":"x","password":"Ab"cdef1XYZ"}`,
+		`{"username":"x","password":"Ab\cdef1XYZ"}`,
+		`[{"password":"Ab"cdef1XYZ"}`,
+		`{"password":"SuperSecret123"} trailing`,
+	} {
+		got := String(in)
+		if strings.Contains(got, "cdef1XYZ") || strings.Contains(got, "SuperSecret123") {
+			t.Errorf("secret survived a body that is not valid JSON: %q -> %q", in, got)
+		}
+		if !strings.HasPrefix(got, Placeholder) {
+			t.Errorf("a body that is not valid JSON must be hidden: %q -> %q", in, got)
+		}
+	}
+}
+
+// The printed copy keeps numbers as written, and shows the ID of a credential:
+// only the credential itself is a secret.
+func TestBodyKeepsNumbersAndCredentialIDs(t *testing.T) {
+	got := String(`{"big":12345678901234567890,"one":1.0,"credential_uuid":"c1","credential_id":"c2","credentials":"s","password":"p"}`)
+	for _, want := range []string{`12345678901234567890`, `1.0`, `"c1"`, `"c2"`, `"credentials":"[REDACTED]"`, `"password":"[REDACTED]"`} {
+		if !strings.Contains(strings.ReplaceAll(got, " ", ""), want) {
+			t.Errorf("missing %s in %s", want, got)
+		}
+	}
+	if form := String(`credential_uuid=c1&password=p`); !strings.Contains(form, "credential_uuid=c1") || strings.Contains(form, "password=p") {
+		t.Errorf("form body: %s", form)
+	}
+}
