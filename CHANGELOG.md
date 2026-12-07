@@ -5,6 +5,102 @@ All notable changes to the Plivo CLI are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-07
+
+### Added
+
+- `plivo voice calls stats` counts the calls on each of your numbers, by
+  direction, and how many were answered. The window is UTC, the last 7 days
+  by default and at most 31 days within the last 90. Child legs are left out
+  unless `--include-legs`; `--number` reads one number's outbound and inbound
+  calls.
+- `plivo voice caller-ids list`, `get <number>`, `create <number>` and
+  `verify <verification_uuid> --otp` list verified caller IDs and verify a new
+  one, with a passcode by SMS or, with `--channel call`, by voice call.
+  `create` needs `--yes`, as it sends something to a phone. Plivo refuses an
+  Indian (+91) number; the command says to use a Plivo India number.
+  `voice streams readiness` names `caller-ids create` for an unverified
+  caller ID.
+- `plivo account pricing --country IN` shows a country's rates: SMS, MMS, voice
+  by kind of number and prefix, numbers and WhatsApp. `-o json` has the whole
+  answer, with the SMS rate of every network. The API names no currency or
+  unit, so the command says so.
+- `plivo account applications list --app-name` filters by name.
+- `plivo account applications update --sip-auth-type ip_acl|credential|
+  ip_acl_and_credential|none`, `--ip-acl` and `--credential` set how an
+  application's SIP calls authenticate, with the UUIDs of the SIP
+  Authentication API. `none` clears it. A combination that does not fit is
+  refused before any request.
+- `plivo voice multiparty participant add --role ai-agent` adds an AI agent to
+  a Multi-Party Call, with `--ai-agent-stream-service-url` (required),
+  `--ai-agent-stream-content-type`, `--ai-agent-stream-status-callback-url`,
+  `--ai-agent-stream-status-callback-method` and a repeatable
+  `--ai-agent-stream-extra-headers key=value`.
+- `plivo sip connect plan --direction inbound|outbound|both` plans one side of
+  the connection, and `--uri <host>` puts your host in the URI step (for a +91
+  number it warns when the host is not the platform's India host). An inbound
+  Retell plan includes the outbound trunk Retell needs.
+- `plivo tts speak --text-normalization=false` reads numbers and dates as
+  written. `--format` also takes `f32`, `wav-f32`, `wav-mulaw` and `wav-alaw`;
+  `--sample-rate` is checked against the rates the format offers, and a
+  `--seed` outside 0 to 2^53-1 is refused, both before any request.
+- `plivo tts pronunciation-dictionaries list|get|create|delete`, and
+  `tts speak --pronunciation-dictionary <id>`.
+- `plivo skill install voice-agent` (also in `skill install all`) installs a
+  skill for putting a voice agent on calls over Audio Streaming or SIP
+  trunking, with the India checks: a `SKILL.md` and eight reference files.
+  Skills can now be folders: `skill install`, `skill list`, `skill update` and
+  `skills.sh` handle every file and keep the files you added.
+- The text-to-speech skill now also serves voice agent builders: voice and
+  language, the audio format for Pipecat, LiveKit Agents or your own WebSocket
+  code, barge-in, word timestamps, latency and cost. The audio-streaming skill
+  asks which text-to-speech to use, Plivo by default (Pipecat 1.18.0 or later
+  has `PlivoTTSService`).
+- `install.sh` and `install.ps1` end with the Plivo logo.
+
+### Changed
+
+- **Removed:** `plivo tts lexicons` and `tts speak --lexicon`. The
+  Text-to-Speech API calls a saved list of pronunciation rules a pronunciation
+  dictionary, and its Lexicons routes answer 404, so both failed for every
+  user. Use `tts pronunciation-dictionaries` and `--pronunciation-dictionary`;
+  there is no alias.
+- `plivo lookup` needs `--yes`, as each lookup is billed: without it, it
+  refuses with `DESTRUCTIVE_REFUSED` (exit 5). `--dry-run` previews the request
+  and the price and sends nothing. Update scripts that call it.
+- `plivo voice calls streams start` without `--content-type` sends
+  `audio/x-l16;rate=8000`, the API's default, not the 16000 it sent before. A
+  note on stderr says which codec was picked (not with `-q`).
+- `plivo api` masks secrets in the body and in the URL query it prints under
+  `--dry-run`, `--explain` and `--log-level debug`, and in a network error.
+  A body that starts like JSON but does not parse is hidden whole. The request
+  itself is sent unchanged.
+- `plivo skill update` judges each file of a skill folder against the versions
+  of that file a release shipped: an edit is kept, while a copy left half
+  updated, or holding a file a newer version dropped, is not an edit. A file it
+  cannot read is kept, and the message names the file.
+- `plivo tts speak` takes text up to 20,000 characters (it was 5,000). Without
+  `--timeout` it waits 30 seconds plus one second for every 50 characters of
+  text, so a long text is not cut off after it was billed. `plivo tts voice`
+  and `tts voices -o json` show `is_owner` and `created_at`.
+- The `plivo support` help no longer says tickets are raised with `plivo ask`:
+  `ask` answers questions and debugs, and tickets are raised by asking Buddy in
+  the CX Console.
+
+### Fixed
+
+- `plivo api` on Git Bash: a leading-slash path such as `/Application/` was
+  rewritten to `C:/Program Files/Git/Application/` and every request came back
+  404. The Git install folder is cut off, with a note on stderr, and a
+  drive-letter path it cannot place is refused with a hint naming
+  `MSYS_NO_PATHCONV=1`.
+- `plivo --version` and `-v` work before a global flag.
+- `plivo verify sessions create --app-uuid` is optional: the API uses the
+  account's default application.
+- `skill install --project` and `skill update --project` follow Windows
+  junctions, and a symlink that leads to one, when they check that a path stays
+  inside the repository.
+
 ## [1.4.1] - 2026-11-18
 
 ### Added
