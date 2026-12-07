@@ -402,6 +402,7 @@ func (p *sipPlatform) isIndiaHost(uri string) bool {
 		host = host[i+1:]
 	}
 	host, _, _ = strings.Cut(host, ":") // a port
+	host = strings.TrimSuffix(host, ".")
 	indiaHost := strings.ToLower(p.indiaHost)
 	if _, suffix, ok := strings.Cut(indiaHost, "<project>"); ok {
 		return strings.HasSuffix(host, suffix)

@@ -247,10 +247,12 @@ func TestSIPConnectPlan_retellInboundIsWidenedToBoth(t *testing.T) {
 	if len(plan.Requests) != 5 || checkStatus(plan, "direction") != "warn" {
 		t.Errorf("want the five steps of both sides and a direction warning: %d steps, %+v", len(plan.Requests), plan.Checks)
 	}
+	checkActions(t, plan, []string{"bind an inbound agent to the number", "bind an outbound agent to the number"}, nil)
 	err, stdout, _ = execCmd(t, "sip", "connect", "plan", "--number", "+14155551234", "--platform", "retell", "--direction", "outbound", "-o", "json")
 	if plan = decodeConnectPlan(t, stdout); err != nil || len(plan.Requests) != 2 || checkStatus(plan, "direction") != "" {
 		t.Errorf("an outbound plan stays outbound: err %v, %d steps, %+v", err, len(plan.Requests), plan.Checks)
 	}
+	checkActions(t, plan, []string{"bind an outbound agent to the number"}, []string{"bind an inbound agent"})
 }
 
 // --uri replaces the preset's host in the URI step, so the step runs as
@@ -395,6 +397,7 @@ func TestSIPConnectPlan_indiaNumberWithOwnURI(t *testing.T) {
 		{"elevenlabs india host with a port", "elevenlabs", "sip.rtc.in.residency.elevenlabs.io:5061", false},
 		{"elevenlabs india host in capitals", "elevenlabs", "SIP.RTC.IN.RESIDENCY.ELEVENLABS.IO", false},
 		{"livekit india host with a port", "livekit", "p1.india.sip.livekit.cloud:5061", false},
+		{"elevenlabs india host with a trailing dot", "elevenlabs", "sip.rtc.in.residency.elevenlabs.io.", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setFakeCreds(t)
