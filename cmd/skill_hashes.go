@@ -97,6 +97,7 @@ var shippedSkillHashes = map[string][]string{
 		"39f8cdb079b5c60e8dc1131987660459753cbae215c540fd560fd89266743c2b",
 		"3e4e9a9a74a105c163fcb8541603e669ba5016a23c7a9a84ccba01b15803513f",
 		"4fd36cc0d8ad8790cb0137c2471d14aa97f0eca3a0dc9340e3c803b50f3bbecb",
+		"543326a90ac3004b88aba94b358a07f44a332ca97b29092991d7bcce673e252f",
 		"5522e3d6d0ae8b25bfed7780f63478f1eabf7fc5f82747e052cc24165deb760e",
 		"62ab9a6eec7ee1f92b65f7319e32e6d34a4e7a71d98f005e0743c387d8ed6489",
 		"683109f188f326705eb75bab272a9dc53d1943e3602a8daff2f6fdca630eac1c",
@@ -137,6 +138,7 @@ var shippedSkillHashes = map[string][]string{
 		"eb91b59b40c0cf07ea08a819537c3a25f09dfc5200371b690b32a162001be4c5",
 	},
 	"plivo-tts": {
+		"066b49a6ca1336d38bc37071981c4abde1b147fd4c0400b368b8fe5609419d6c",
 		"08a0a99c4b79a728a62ffdf3e5a29c4868f630322e43d3ba4d007a7474e8d4fe",
 		"0a2b1339b6256bcb441ce673d19878da09e935bef39f425adec482472b0f77a5",
 		"0e31b99df6a110172dd79ba6c86c804d73cfb6a67876e4f61ecb466100f0bb5f",
@@ -193,6 +195,7 @@ var shippedFileDigests = map[string]map[string][]string{
 		},
 		"references/external-numbers.md": {
 			"743e080caac2901116476bee930a86a72bd044976565b8f3b5a63fed88fce40e",
+			"fdfd88b799ddd2508348030179710551f8a5070ad6373ff252b62c11d1c0e7a7",
 		},
 		"references/go-live.md": {
 			"b00ea94ad2db8b0861e5b49a357b4c01de2044e90ba41e67ee65692886c584d3",
@@ -205,11 +208,13 @@ var shippedFileDigests = map[string]map[string][]string{
 		},
 		"references/sip.md": {
 			"783a7244e52f10971fb5cdcbd588a289b503b438f5dbd79abfe45f794511e910",
+			"e9bd8ee13687a245a08bb16a1c4cfe3bf84ae7bcfdb8f8fbc2cdc28e5545e646",
 		},
 		"references/stream-xml.md": {
 			"04e97fb0dc6b257cd70b2409a24e80c902b7282fa34b9070ec1cef5e5cef8bbd",
 		},
 		"references/streaming.md": {
+			"21bb377f02a501359dd0fcea9bcdc4d613ccab3b4e83cee0a39f7d0a6f07e3b9",
 			"8756a0f61b44fbb2e07a30bcdec475736521895f993d7d7e9e4ed8126a3fb496",
 		},
 	},
