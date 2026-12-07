@@ -60,13 +60,13 @@ func main() {
 	b.WriteString("// the skill that has been on main, plus the bundled one (CRLF read as LF).\n")
 	b.WriteString("var shippedSkillHashes = map[string][]string{\n")
 	total, onRef := 0, 0
-	folderPaths := map[string][]string{}
+	folderSets := map[string][][]string{}
 	for _, s := range bundled {
 		past, current := history, currentFile
-		paths := map[string]bool{}
+		sets := fileSets{}
 		if s.folder {
-			past = func(ref, dir string) (map[string]bool, error) { return folderHistory(ref, dir, paths) }
-			current = func(dir string) (string, error) { return currentFolder(dir, paths) }
+			past = func(ref, dir string) (map[string]bool, error) { return folderHistory(ref, dir, sets) }
+			current = func(dir string) (string, error) { return currentFolder(dir, sets) }
 		}
 		sums, err := past(*ref, s.src)
 		if err != nil {
@@ -98,18 +98,25 @@ func main() {
 		b.WriteString("\t},\n")
 		total += len(sorted)
 		if s.folder {
-			folderPaths[s.dir] = slices.Sorted(maps.Keys(paths))
+			folderSets[s.dir] = sets.sorted()
 		}
 	}
 	b.WriteString("}\n\n")
-	b.WriteString("// shippedSkillPaths lists, per folder skill, every file path any version of it has\n")
-	b.WriteString("// shipped, so an installed copy of an older version is read whole even after a\n")
-	b.WriteString("// later version dropped or renamed a file.\n")
-	b.WriteString("var shippedSkillPaths = map[string][]string{\n")
-	for _, dir := range slices.Sorted(maps.Keys(folderPaths)) {
+	b.WriteString("// shippedSkillFileSets lists, per folder skill, the set of file paths each distinct\n")
+	b.WriteString("// version of it has shipped, so an installed copy of an older version is read whole\n")
+	b.WriteString("// and judged by its own files, however many a later version dropped or renamed.\n")
+	b.WriteString("var shippedSkillFileSets = map[string][][]string{\n")
+	for _, dir := range slices.Sorted(maps.Keys(folderSets)) {
 		fmt.Fprintf(&b, "\t%q: {\n", dir)
-		for _, p := range folderPaths[dir] {
-			fmt.Fprintf(&b, "\t\t%q,\n", p)
+		for _, set := range folderSets[dir] {
+			b.WriteString("\t\t{")
+			for i, p := range set {
+				if i > 0 {
+					b.WriteString(", ")
+				}
+				fmt.Fprintf(&b, "%q", p)
+			}
+			b.WriteString("},\n")
 		}
 		b.WriteString("\t},\n")
 	}
@@ -168,22 +175,35 @@ func currentFile(path string) (string, error) {
 }
 
 // currentFolder is the folder digest of the skill folder as `go run` embedded it,
-// which is the working tree. Its file paths are added to paths.
-func currentFolder(dir string, paths map[string]bool) (string, error) {
+// which is the working tree. Its file paths are added to sets.
+func currentFolder(dir string, sets fileSets) (string, error) {
 	files, err := skills.Files(path.Base(dir))
 	if err != nil {
 		return "", err
 	}
-	for p := range files {
-		paths[p] = true
-	}
+	sets.add(files)
 	return skills.FolderDigest(files), nil
+}
+
+// fileSets collects the distinct sets of file paths a folder skill has shipped.
+type fileSets map[string][]string
+
+func (s fileSets) add(files map[string]string) {
+	paths := slices.Sorted(maps.Keys(files))
+	s[strings.Join(paths, "\x00")] = paths
+}
+
+// sorted lists the sets in a fixed order.
+func (s fileSets) sorted() [][]string {
+	return slices.SortedFunc(maps.Values(s), func(a, b []string) int {
+		return strings.Compare(strings.Join(a, "\x00"), strings.Join(b, "\x00"))
+	})
 }
 
 // folderHistory returns the folder digest of every version of the skill folder
 // dir in ref's history, none for a skill ref does not have yet. The file paths of
-// every version are added to paths.
-func folderHistory(ref, dir string, paths map[string]bool) (map[string]bool, error) {
+// every version are added to sets.
+func folderHistory(ref, dir string, sets fileSets) (map[string]bool, error) {
 	revs, err := git("rev-list", "--full-history", ref, "--", dir)
 	if err != nil {
 		return nil, err
@@ -208,9 +228,7 @@ func folderHistory(ref, dir string, paths map[string]bool) (map[string]bool, err
 		}
 		if len(files) > 0 {
 			sums[skills.FolderDigest(files)] = true
-			for p := range files {
-				paths[p] = true
-			}
+			sets.add(files)
 		}
 	}
 	if len(sums) == 0 && exec.Command("git", "cat-file", "-e", ref+":"+dir).Run() == nil {

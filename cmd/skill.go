@@ -453,8 +453,10 @@ func installSkill(s bundledSkill, root string) (kept string, err error) {
 	}
 	dest := filepath.Join(dir, skillFileName)
 
-	if !skillForce && skillEdited(s, installedFiles(s, dir)) {
-		return dest, nil
+	if !skillForce {
+		if edited, ok := skillEditedFile(s, installedFiles(s, dir)); ok {
+			return filepath.Join(dir, filepath.FromSlash(edited)), nil
+		}
 	}
 
 	// A folder skill is reported by its folder, a single-file one by its SKILL.md.
@@ -656,6 +658,9 @@ func runSkillUpdate(cmd *cobra.Command, _ []string) error {
 				row.Result = "up_to_date"
 			case !skillForce && skillEdited(s, got):
 				row.Result = "kept"
+				if edited, _ := skillEditedFile(s, got); edited != skillFileName {
+					row.Hint = edited + " holds edits"
+				}
 			case inRepo[root] && firstOutside(repo, skillPaths(s, dir)) != "":
 				// A clone brings its links along: one could aim the write anywhere.
 				row.Result, row.Hint = "refused", "a link leads outside the repository"

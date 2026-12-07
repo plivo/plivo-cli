@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -172,6 +173,68 @@ func TestSkillFolder_copyOfAVersionThatHadAFileTheNewOneDropped(t *testing.T) {
 	wantSkillFiles(t, dir, s)
 	if !fileIs(t, filepath.Join(dir, "references", "old.md"), older["references/old.md"]) {
 		t.Error("the dropped file was removed; files the skill no longer ships stay")
+	}
+}
+
+// Update leaves a file the new version dropped where it is. A copy that holds
+// one is still the untouched version it was: the next update must not read the
+// leftover as an edit.
+func TestSkillFolder_leftoverFromAnOlderVersionIsNotAnEdit(t *testing.T) {
+	s, root := demoSkill(), t.TempDir()
+	dir := filepath.Join(root, s.dirName)
+	v1 := map[string]string{"SKILL.md": "---\nname: plivo-demo\n---\nv1\n", "references/a.md": "a1\n", "references/old.md": "only in v1\n"}
+	v2 := map[string]string{"SKILL.md": "---\nname: plivo-demo\n---\nv2\n", "references/a.md": "a2\n", "references/deep/b.md": "beta\n"}
+	shipFolderVersion(t, s.dirName, v1)
+	shipFolderVersion(t, s.dirName, v2)
+	for rel, c := range v2 { // v2 installed over v1: old.md was left behind
+		writeFolderFile(t, dir, rel, c)
+	}
+	writeFolderFile(t, dir, "references/old.md", v1["references/old.md"])
+
+	if err := installDemo(t, s, root, false, false); err != nil {
+		t.Fatalf("an untouched v2 with a leftover v1 file was refused: %v", err)
+	}
+	wantSkillFiles(t, dir, s)
+
+	writeFolderFile(t, dir, "references/a.md", "my notes\n") // a real edit is still caught
+	if err := installDemo(t, s, root, false, false); err == nil {
+		t.Error("an edited reference file was overwritten")
+	}
+}
+
+// The refusal names the file that holds the edits, not the SKILL.md.
+func TestSkillFolder_keptNamesTheEditedFile(t *testing.T) {
+	s, root := demoSkill(), t.TempDir()
+	dir := filepath.Join(root, s.dirName)
+	if err := installDemo(t, s, root, false, false); err != nil {
+		t.Fatal(err)
+	}
+	writeFolderFile(t, dir, "references/a.md", "my own notes\n")
+	err := installDemo(t, s, root, false, false)
+	var ce *clierr.Error
+	if !errors.As(err, &ce) || !strings.Contains(ce.Message, filepath.Join("references", "a.md")) {
+		t.Errorf("the refusal should name references/a.md, got %v", err)
+	}
+}
+
+// A file that is there and cannot be read may hold anything: it is kept like an
+// edit, not replaced as if it were missing.
+func TestSkillFolder_unreadableFileIsNotOverwritten(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("file modes do not stop this user from reading")
+	}
+	s, root := demoSkill(), t.TempDir()
+	dir := filepath.Join(root, s.dirName)
+	if err := installDemo(t, s, root, false, false); err != nil {
+		t.Fatal(err)
+	}
+	ref := filepath.Join(dir, "references", "a.md")
+	if err := os.Chmod(ref, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(ref, 0o644) })
+	if err := installDemo(t, s, root, false, false); err == nil {
+		t.Error("an unreadable reference file was overwritten")
 	}
 }
 

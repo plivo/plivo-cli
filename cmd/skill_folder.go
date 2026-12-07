@@ -29,22 +29,34 @@ func (s bundledSkill) relPaths() []string {
 }
 
 // installedFiles reads, from the skill folder dir, the files s ships and the
-// ones an earlier version shipped (shippedSkillPaths), so a copy of an older
-// version is read whole and its digest can match even after a later version
-// dropped a file. A file the user added is not read: it is theirs, and it
-// neither makes the copy edited nor gets replaced.
+// ones an earlier version shipped (shippedSkillFileSets), so a copy of an older
+// version is read whole even after a later version dropped a file. A file the
+// user added is not read: it is theirs, and it neither makes the copy edited
+// nor gets replaced.
 func installedFiles(s bundledSkill, dir string) map[string]string {
 	got := map[string]string{}
-	for _, p := range slices.Concat(slices.Collect(maps.Keys(s.files)), shippedSkillPaths[s.dirName]) {
+	paths := slices.Collect(maps.Keys(s.files))
+	for _, set := range shippedSkillFileSets[s.dirName] {
+		paths = append(paths, set...)
+	}
+	for _, p := range paths {
 		if _, done := got[p]; done {
 			continue
 		}
-		if b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(p))); err == nil {
+		switch b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(p))); {
+		case err == nil:
 			got[p] = string(b)
+		case !errors.Is(err, fs.ErrNotExist):
+			// There, but unreadable: what it holds is unknown, so it is not replaced
+			// as if it were missing.
+			got[p] = unreadableFile
 		}
 	}
 	return got
 }
+
+// unreadableFile stands for the content of a file that exists and cannot be read.
+const unreadableFile = "\x00unreadable"
 
 // skillCurrent reports whether got holds every file s ships at the bundled
 // version, CRLF read as LF.
@@ -71,15 +83,52 @@ func skillStateIn(s bundledSkill, dir string) string {
 }
 
 // skillEdited reports whether the files got, found in an installed copy of s,
-// hold someone's edits: one differs from the bundled file and together they
-// match no version a release shipped. A file that is only missing is not an
-// edit; an install or update puts it back.
+// hold someone's edits: one differs from the bundled file and the files of no
+// version a release shipped, each taken by that version's own file set, match it.
+// A file left over from another version is not an edit, and neither is a file
+// that is only missing: an install or update puts it back.
 func skillEdited(s bundledSkill, got map[string]string) bool {
-	changed := false
-	for p, g := range got {
-		changed = changed || crlfToLF(g) != crlfToLF(s.files[p])
+	_, edited := skillEditedFile(s, got)
+	return edited
+}
+
+// skillEditedFile is skillEdited with the file to blame: the first of the
+// skill's own files, SKILL.md first, that differs from the bundled one.
+func skillEditedFile(s bundledSkill, got map[string]string) (string, bool) {
+	changed := ""
+	for _, p := range s.relPaths() {
+		if g, ok := got[p]; ok && crlfToLF(g) != crlfToLF(s.files[p]) {
+			changed = p
+			break
+		}
 	}
-	return changed && !slices.Contains(shippedSkillHashes[s.dirName], skills.FolderDigest(got))
+	if changed == "" {
+		for p, g := range got { // a file left over from another version
+			if _, mine := s.files[p]; !mine && crlfToLF(g) != "" {
+				changed = p
+				break
+			}
+		}
+	}
+	if changed == "" {
+		return "", false
+	}
+	sets := shippedSkillFileSets[s.dirName]
+	if len(sets) == 0 { // a skill that is only a SKILL.md
+		sets = [][]string{slices.Collect(maps.Keys(got))}
+	}
+	for _, set := range sets {
+		own := map[string]string{}
+		for _, p := range set {
+			if g, ok := got[p]; ok {
+				own[p] = g
+			}
+		}
+		if len(own) == len(set) && slices.Contains(shippedSkillHashes[s.dirName], skills.FolderDigest(own)) {
+			return "", false
+		}
+	}
+	return changed, true
 }
 
 // writeSkill puts every file s ships into the folder dir. A folder that is not

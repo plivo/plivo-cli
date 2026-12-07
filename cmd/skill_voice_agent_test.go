@@ -39,19 +39,19 @@ func wantSkillFiles(t *testing.T, dir string, s bundledSkill) {
 func shipFolderVersion(t *testing.T, dir string, files map[string]string) {
 	t.Helper()
 	prev, had := shippedSkillHashes[dir]
-	prevPaths, hadPaths := shippedSkillPaths[dir]
+	prevSets, hadSets := shippedSkillFileSets[dir]
 	shippedSkillHashes[dir] = append(slices.Clone(prev), skills.FolderDigest(files))
-	shippedSkillPaths[dir] = append(slices.Clone(prevPaths), slices.Collect(maps.Keys(files))...)
+	shippedSkillFileSets[dir] = append(slices.Clone(prevSets), slices.Sorted(maps.Keys(files)))
 	t.Cleanup(func() {
 		if had {
 			shippedSkillHashes[dir] = prev
 		} else {
 			delete(shippedSkillHashes, dir)
 		}
-		if hadPaths {
-			shippedSkillPaths[dir] = prevPaths
+		if hadSets {
+			shippedSkillFileSets[dir] = prevSets
 		} else {
-			delete(shippedSkillPaths, dir)
+			delete(shippedSkillFileSets, dir)
 		}
 	})
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -749,12 +750,10 @@ func TestSkillHashes_listEveryBundledSkill(t *testing.T) {
 		if !slices.Contains(shippedSkillHashes[s.dirName], skills.FolderDigest(s.files)) {
 			t.Errorf("%s: the bundled SKILL.md is not in cmd/skill_hashes.go; run `make skill-hashes`", s.selector)
 		}
-		if s.isFolder() {
-			for p := range s.files {
-				if !slices.Contains(shippedSkillPaths[s.dirName], p) {
-					t.Errorf("%s: %s is not in shippedSkillPaths; run `make skill-hashes`", s.selector, p)
-				}
-			}
+		if s.isFolder() && !slices.ContainsFunc(shippedSkillFileSets[s.dirName], func(set []string) bool {
+			return slices.Equal(set, slices.Sorted(maps.Keys(s.files)))
+		}) {
+			t.Errorf("%s: its file set is not in shippedSkillFileSets; run `make skill-hashes`", s.selector)
 		}
 	}
 	for dir := range shippedSkillHashes {

@@ -181,19 +181,11 @@ var shippedSkillHashes = map[string][]string{
 	},
 }
 
-// shippedSkillPaths lists, per folder skill, every file path any version of it has
-// shipped, so an installed copy of an older version is read whole even after a
-// later version dropped or renamed a file.
-var shippedSkillPaths = map[string][]string{
+// shippedSkillFileSets lists, per folder skill, the set of file paths each distinct
+// version of it has shipped, so an installed copy of an older version is read whole
+// and judged by its own files, however many a later version dropped or renamed.
+var shippedSkillFileSets = map[string][][]string{
 	"plivo-voice-agent": {
-		"SKILL.md",
-		"references/debugging.md",
-		"references/external-numbers.md",
-		"references/go-live.md",
-		"references/india.md",
-		"references/setup.md",
-		"references/sip.md",
-		"references/stream-xml.md",
-		"references/streaming.md",
+		{"SKILL.md", "references/debugging.md", "references/external-numbers.md", "references/go-live.md", "references/india.md", "references/setup.md", "references/sip.md", "references/stream-xml.md", "references/streaming.md"},
 	},
 }
