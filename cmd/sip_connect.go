@@ -144,6 +144,10 @@ func runSIPConnectPlan(cmd *cobra.Command, _ []string) error {
 		return badEnumValue("direction", "", "is empty", directions)
 	}
 	dir := sipConnectDirection
+	widened := p.needsOutbound && dir == dirInbound
+	if widened {
+		dir = dirBoth
+	}
 	uri := ""
 	if cmd.Flags().Changed("uri") {
 		if dir == dirOutbound {
@@ -161,6 +165,9 @@ func runSIPConnectPlan(cmd *cobra.Command, _ []string) error {
 
 	plan := connectPlan{Number: "+" + digits, Platform: p.name, Requests: []connectRequest{}, NextActions: []string{},
 		steps: connectStepsFor(dir)}
+	if widened {
+		plan.add("direction", "warn", p.label+" will not import a number without an outbound trunk, so the plan covers both directions")
+	}
 	if err := plan.check(client, p, digits); err != nil {
 		if effectiveFormat() != output.FormatJSON {
 			if rerr := renderConnectPlan(plan); rerr != nil {

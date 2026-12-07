@@ -217,9 +217,28 @@ func TestSIPConnectPlan_direction(t *testing.T) {
 
 	setFakeCreds(t)
 	complianceServer(t, complianceFixture{number: usNumberRecord})
-	_, stdout, _ := execCmd(t, "sip", "connect", "plan", "--number", "+14155551234", "--platform", "retell", "--direction", "inbound", "-o", "table")
+	_, stdout, _ := execCmd(t, "sip", "connect", "plan", "--number", "+14155551234", "--platform", "livekit", "--direction", "inbound", "-o", "table")
 	if !strings.Contains(stdout, "  3. "+route) || strings.Contains(stdout, "  4. ") {
 		t.Errorf("the table should list three steps, the last the route:\n%s", stdout)
+	}
+}
+
+// Retell will not import a number without an outbound trunk, so an inbound plan
+// for it covers both sides and says why.
+func TestSIPConnectPlan_retellInboundIsWidenedToBoth(t *testing.T) {
+	setFakeCreds(t)
+	complianceServer(t, complianceFixture{number: usNumberRecord})
+	err, stdout, _ := execCmd(t, "sip", "connect", "plan", "--number", "+14155551234", "--platform", "retell", "--direction", "inbound", "-o", "json")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	plan := decodeConnectPlan(t, stdout)
+	if len(plan.Requests) != 5 || checkStatus(plan, "direction") != "warn" {
+		t.Errorf("want the five steps of both sides and a direction warning: %d steps, %+v", len(plan.Requests), plan.Checks)
+	}
+	err, stdout, _ = execCmd(t, "sip", "connect", "plan", "--number", "+14155551234", "--platform", "retell", "--direction", "outbound", "-o", "json")
+	if plan = decodeConnectPlan(t, stdout); err != nil || len(plan.Requests) != 2 || checkStatus(plan, "direction") != "" {
+		t.Errorf("an outbound plan stays outbound: err %v, %d steps, %+v", err, len(plan.Requests), plan.Checks)
 	}
 }
 

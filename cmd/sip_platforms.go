@@ -43,8 +43,11 @@ type sipPlatform struct {
 	india     string
 	noIndia   bool
 	indiaHost string
-	note      string            // printed when an inbound trunk is created
-	steps     []sipPlatformStep // what the guide has you set up on the platform's side
+	note      string // printed when an inbound trunk is created
+	// needsOutbound marks a platform that will not import a number without an
+	// outbound trunk, even for inbound-only use.
+	needsOutbound bool
+	steps         []sipPlatformStep // what the guide has you set up on the platform's side
 	// region is a second region from the platform's own docs: its host and
 	// the addresses its calls come from there.
 	region   *sipPlatformRegion
@@ -100,8 +103,9 @@ var sipPlatforms = []sipPlatform{
 			{"sip.retellai.com", 0, "tls"},
 			{"sip.retellai.com", 0, "udp"}, // from Retell's docs; Plivo's guide uses tcp
 		},
-		outbound: "credential",
-		india:    "need Retell to confirm that your deployment terminates SIP in India.",
+		outbound:      "credential",
+		india:         "need Retell to confirm that your deployment terminates SIP in India.",
+		needsOutbound: true,
 		note: "Retell will not import a number without an outbound trunk's domain and credential, " +
 			"even for inbound-only use: create an outbound trunk too.",
 		steps: []sipPlatformStep{
