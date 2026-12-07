@@ -33,19 +33,32 @@ func sensitiveKey(k string) bool {
 	if dec, err := url.QueryUnescape(k); err == nil {
 		k = dec
 	}
-	k = strings.ToLower(strings.TrimSpace(k))
+	k = strings.ReplaceAll(strings.ToLower(strings.TrimSpace(k)), "-", "_") // X-Auth-Token
+	// The ID of a credential is not the credential: it is how an application
+	// names the one it uses, and a preview that hides it cannot be checked.
+	if k == "credential_uuid" || k == "credential_id" {
+		return false
+	}
 	for _, needle := range []string{
 		"password", "passwd", "pwd",
 		"auth_token", "authtoken",
 		"secret", "api_key", "apikey",
 		"credential", "private_key", "privatekey",
 		"access_token", "accesstoken", "refresh_token",
+		"sip_pass",
 	} {
 		if strings.Contains(k, needle) {
 			return true
 		}
 	}
-	return false
+	// token and authorization match anywhere in a key (tokens, token_value,
+	// authorization_header), less the names that count or locate something.
+	if strings.HasSuffix(k, "_tokens") || strings.HasPrefix(k, "token_count") || strings.HasPrefix(k, "tokens_") ||
+		strings.HasPrefix(k, "tokenization") || k == "authorization_url" {
+		return false
+	}
+	// auth and pass are too short to match inside a name: auth_id is an ID.
+	return k == "auth" || k == "pass" || strings.Contains(k, "token") || strings.Contains(k, "authorization")
 }
 
 // walk redacts sensitive values in place, at any depth.
@@ -75,32 +88,66 @@ var formValue = regexp.MustCompile(`([A-Za-z0-9_%\-.]+)=([^&\s]*)`)
 
 // Body returns body with credential values replaced.
 //
-// JSON is redacted structurally at any nesting depth. Anything else is treated
-// as a urlencoded form. A body that parses as neither is returned unchanged
-// rather than guessed at, since mangling it would make debugging worse without
-// making it safer.
+// JSON is redacted structurally at any nesting depth, with numbers kept as
+// written. A body that starts like JSON but does not parse is hidden whole:
+// without a structure there is no telling a password from the text around it
+// (an unescaped quote in a password breaks the JSON and leaves it in the clear).
+// Anything else is treated as a urlencoded form, and a body that is neither is
+// returned unchanged rather than guessed at, since mangling it would make
+// debugging worse without making it safer.
 func Body(body []byte) []byte {
-	if len(bytes.TrimSpace(body)) == 0 {
+	trimmed := bytes.TrimSpace(body)
+	if len(trimmed) == 0 {
 		return body
 	}
 	var parsed any
-	if err := json.Unmarshal(body, &parsed); err == nil {
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
+	dec.UseNumber()
+	if err := dec.Decode(&parsed); err == nil && !dec.More() {
 		out, err := output.Marshal(walk(parsed))
 		if err == nil {
 			return out
 		}
 		return body
 	}
+	if trimmed[0] == '{' || trimmed[0] == '[' {
+		return []byte(Placeholder + " (not valid JSON, so not shown)")
+	}
 	if !bytes.Contains(body, []byte("=")) {
 		return body
 	}
-	return formValue.ReplaceAllFunc(body, func(m []byte) []byte {
+	return maskForm(body)
+}
+
+// maskForm replaces the value of every credential-named key=value pair.
+func maskForm(form []byte) []byte {
+	return formValue.ReplaceAllFunc(form, func(m []byte) []byte {
 		i := bytes.IndexByte(m, '=')
 		if i < 0 || !sensitiveKey(string(m[:i])) {
 			return m
 		}
 		return append(m[:i+1:i+1], []byte(Placeholder)...)
 	})
+}
+
+// userinfoPassword matches the password of a URL's user:password@host.
+var userinfoPassword = regexp.MustCompile(`(://[^/?#@:]*:)[^/?#@]*@`)
+
+// URL returns rawURL with the value of every credential-named query parameter
+// replaced, and the password of its user:password@ part. A URL is printed by
+// --dry-run, --explain and debug output and by error messages, which end up in
+// tickets, CI logs and transcripts like a body does.
+func URL(rawURL string) string {
+	base, query, hasQuery := strings.Cut(rawURL, "?")
+	base = userinfoPassword.ReplaceAllString(base, "${1}"+Placeholder+"@")
+	if !hasQuery {
+		return base
+	}
+	fragment := ""
+	if i := strings.IndexByte(query, '#'); i >= 0 {
+		query, fragment = query[:i], query[i:]
+	}
+	return base + "?" + string(maskForm([]byte(query))) + fragment
 }
 
 // String is Body for callers holding a string.

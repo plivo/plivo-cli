@@ -3,6 +3,7 @@ package cmd
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -489,6 +490,85 @@ func TestAPICmd_POST_dryRunSkipsNetwork(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "[dry-run]") || !strings.Contains(stderr, "POST") {
 		t.Errorf("stderr should mention dry-run + method, got: %s", stderr)
+	}
+}
+
+// The printed copies of the body (--dry-run, --explain, --log-level debug) show
+// credential values as [REDACTED] at any depth and in a form body, and a body
+// that is neither JSON nor a form as it is; the request carries it as given.
+func TestAPICmd_bodyPrintsRedacted(t *testing.T) {
+	setFakeCreds(t)
+	srv, hits := startAPIServer(t, 200, "application/json", `{}`)
+	pointAPIAtTestServer(t, srv)
+	for _, tc := range []struct {
+		body, secret string
+		hidden       bool
+	}{
+		{`{"username":"u1","password":"fake-pw-flat"}`, "fake-pw-flat", true},
+		{`{"a":{"b":{"password":"fake-pw-nested"}}}`, "fake-pw-nested", true},
+		{`{"list":[{"x":1},{"sip_password":"fake-pw-array"}]}`, "fake-pw-array", true},
+		{`username=u1&password=fake-pw-form`, "fake-pw-form", true},
+		{`just text, fake-pw-plain`, "fake-pw-plain", false},
+	} {
+		shows := func(stderr string) bool {
+			return strings.Contains(stderr, tc.secret) != tc.hidden && strings.Contains(stderr, "[REDACTED]") == tc.hidden
+		}
+		before := len(hits())
+		err, _, dry := execCmd(t, "api", "POST", "/SipAuth/Credential/", "--body", tc.body, "--dry-run")
+		if err != nil || len(hits()) != before || !shows(dry) {
+			t.Errorf("%s --dry-run: err %v, %d request(s), printed %q", tc.body, err, len(hits())-before, dry)
+		}
+		err, _, sent := execCmd(t, "api", "POST", "/SipAuth/Credential/", "--body", tc.body, "--yes", "--explain", "--log-level", "debug")
+		got := hits()[before:]
+		if err != nil || len(got) != 1 || got[0].Header.Get("X-Test-Captured-Body") != tc.body || !shows(sent) || strings.Count(sent, "body:") != 2 {
+			t.Errorf("%s --yes --explain --log-level debug: err %v, sent %d request(s), printed %q", tc.body, err, len(got), sent)
+		}
+	}
+}
+
+// A credential in the query string is printed masked too, in --dry-run,
+// --explain and debug output; the request still carries it as given.
+func TestAPICmd_queryPrintsRedacted(t *testing.T) {
+	setFakeCreds(t)
+	srv, hits := startAPIServer(t, 200, "application/json", `{}`)
+	pointAPIAtTestServer(t, srv)
+	before := len(hits())
+	err, _, dry := execCmd(t, "api", "GET", "/Number/", "--query", "token=fake-tok-query", "--query", "limit=5", "--dry-run")
+	if err != nil || len(hits()) != before || strings.Contains(dry, "fake-tok-query") || !strings.Contains(dry, "token=[REDACTED]") || !strings.Contains(dry, "limit=5") {
+		t.Errorf("--dry-run: err %v, %d request(s), printed %q", err, len(hits())-before, dry)
+	}
+	err, _, out := execCmd(t, "api", "GET", "/Number/", "--query", "token=fake-tok-query", "--explain", "--log-level", "debug")
+	got := hits()[before:]
+	if err != nil || len(got) != 1 || !strings.Contains(got[0].URL.RawQuery, "token=fake-tok-query") || strings.Contains(out, "fake-tok-query") {
+		t.Errorf("--explain --log-level debug: err %v, %d request(s), printed %q", err, len(got), out)
+	}
+}
+
+// A network error shows the request URL as the HTTP client printed it, escaped
+// again and quoted; the credential in its query is masked there too.
+func TestAPICmd_networkErrorMasksTheQuery(t *testing.T) {
+	setFakeCreds(t)
+	srv, _ := startAPIServer(t, 200, "application/json", `{}`)
+	pointAPIAtTestServer(t, srv)
+	srv.Close()
+	for _, path := range []string{"/Number/", "/Number/\u00e9", `/Number/a"b`, "/Number/a b"} {
+		err, _, _ := execCmd(t, "api", "GET", path, "--query", "token=fake-tok-neterr")
+		var ce *clierr.Error
+		if !errors.As(err, &ce) || ce.Code != clierr.CodeNetworkError {
+			t.Fatalf("%s: want a network error, got %v", path, err)
+		}
+		if strings.Contains(ce.Message+" "+fmt.Sprint(ce.Context), "fake-tok-neterr") {
+			t.Errorf("%s: the credential is in the error: %s %v", path, ce.Message, ce.Context)
+		}
+	}
+	// A quote or backslash in the query itself is escaped by the client's own
+	// quoting, a third spelling of the URL.
+	for _, value := range []string{`fake"tok-neterr`, `fake\tok-neterr`, "fake\u200btok-neterr"} {
+		err, _, _ := execCmd(t, "api", "GET", "/Number/", "--query", "token="+value)
+		var ce *clierr.Error
+		if !errors.As(err, &ce) || strings.Contains(ce.Message+" "+fmt.Sprint(ce.Context), "tok-neterr") {
+			t.Errorf("token=%q: the credential is in the error or it is not a network error: %v", value, err)
+		}
 	}
 }
 

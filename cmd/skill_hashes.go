@@ -2,8 +2,9 @@
 
 package cmd
 
-// shippedSkillHashes lists, per install folder, the sha256 of every SKILL.md
-// version that has been on main, plus the bundled one (CRLF read as LF).
+// shippedSkillHashes lists, per install folder, the digest of every version of
+// the skill that has been on main, plus the bundled one (CRLF read as LF).
+// A skill that is a folder of files is in shippedFileDigests instead.
 var shippedSkillHashes = map[string][]string{
 	"plivo-cx-agents": {
 		"0844f4fbc81b4a46c81b40613ffcf74879a35e7dc6d30a95733fdcc425325b44",
@@ -177,5 +178,41 @@ var shippedSkillHashes = map[string][]string{
 		"b75a2952924cdde24bb9b094bd05643e72e9a35f4a67507bd16a4128dcb5ac3f",
 		"bc3433a2f77b22aad4b4a16779ac55452ced76eb0e313a6a38a8362240a39227",
 		"e734f8b0b6e9dd454e00611c020475869b66863b58ec7d3f179faabe62e8520c",
+	},
+}
+
+// shippedFileDigests lists, per folder skill and file, the digest of every
+// version of that file that has been on main, plus the bundled one. A file is
+// the user's own edit when it matches none of them, whatever version the other
+// files of the copy are.
+var shippedFileDigests = map[string]map[string][]string{
+	"plivo-voice-agent": {
+		"SKILL.md": {
+			"021e66de1f5247c419e78e3f32fff8ba2a2fd08647c7156747f5e04a121de97d",
+		},
+		"references/debugging.md": {
+			"e74600349d19693d689952c6a96f917f96e5276408702d4d7a1d357962497fc8",
+		},
+		"references/external-numbers.md": {
+			"743e080caac2901116476bee930a86a72bd044976565b8f3b5a63fed88fce40e",
+		},
+		"references/go-live.md": {
+			"b00ea94ad2db8b0861e5b49a357b4c01de2044e90ba41e67ee65692886c584d3",
+		},
+		"references/india.md": {
+			"e8a17714bb2ca0a8a436d416d200078d77e554109104c27b2ca22ee9add9552e",
+		},
+		"references/setup.md": {
+			"4d8fa0a98ebce2c3ae2d175f8d20ea476a7eda0810c4c1020361d89be2541ff2",
+		},
+		"references/sip.md": {
+			"783a7244e52f10971fb5cdcbd588a289b503b438f5dbd79abfe45f794511e910",
+		},
+		"references/stream-xml.md": {
+			"04e97fb0dc6b257cd70b2409a24e80c902b7282fa34b9070ec1cef5e5cef8bbd",
+		},
+		"references/streaming.md": {
+			"8756a0f61b44fbb2e07a30bcdec475736521895f993d7d7e9e4ed8126a3fb496",
+		},
 	},
 }

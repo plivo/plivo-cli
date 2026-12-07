@@ -44,7 +44,7 @@ make docs
 
 ### Skills layout
 
-The agent skills live in `skills/plivo-*/SKILL.md`. That folder is the source: the binary embeds it (`skills/embed.go`), and the Gemini extension and `npx skills add` read it as it is. Edit those files, then run `make plugin-skills skill-hashes` (after `git fetch origin`).
+Each agent skill is a folder, `skills/plivo-*/`, holding a `SKILL.md` and, for some, reference files beside it. Those folders are the source: the binary embeds every file in them (`skills/embed.go`), and the Gemini extension and `npx skills add` read them as they are. Edit those files, then run `make plugin-skills skill-hashes` (after `git fetch origin`). A new reference file must not start with `.` or `_`, which the embed skips (`TestEmbeddedFilesMatchDisk`), and a skill with more than a `SKILL.md` needs its file list in `skills.sh` (`TestSkillsShFileLists`).
 
 `plugin/skills/` (the plugin marketplaces: Cursor, Codex and others) and `antigravity/plivo/skills/` (Google Antigravity) are copies that `make plugin-skills` writes. Those tools install from fixed folders and cannot follow links out of them, so the copies stay. `TestPluginSkillsMatchBundled` fails when one is stale, and `.gitattributes` makes GitHub fold them in a PR diff: review the files in `skills/`.
 
