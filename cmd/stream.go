@@ -181,7 +181,7 @@ func runStreamStart(cmd *cobra.Command, args []string) error {
 		return apiErr
 	}
 	if !cmd.Flags().Changed("content-type") && !quietFlag {
-		fmt.Fprintf(os.Stderr, "No --content-type: sending %s (v1.3.3 and earlier sent audio/x-l16;rate=16000)\n", streamDefaultContentType)
+		fmt.Fprintf(os.Stderr, "No --content-type: sending %s (v1.4.1 and earlier sent audio/x-l16;rate=16000)\n", streamDefaultContentType)
 	}
 	if dryRunFlag {
 		return nil
