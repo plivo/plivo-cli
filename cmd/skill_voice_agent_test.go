@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -38,20 +37,20 @@ func wantSkillFiles(t *testing.T, dir string, s bundledSkill) {
 // that installs into dir, for the length of the test.
 func shipFolderVersion(t *testing.T, dir string, files map[string]string) {
 	t.Helper()
-	prev, had := shippedSkillHashes[dir]
-	prevSets, hadSets := shippedSkillFileSets[dir]
-	shippedSkillHashes[dir] = append(slices.Clone(prev), skills.FolderDigest(files))
-	shippedSkillFileSets[dir] = append(slices.Clone(prevSets), slices.Sorted(maps.Keys(files)))
+	prev, had := shippedFileDigests[dir]
+	next := map[string][]string{}
+	for p, digests := range prev {
+		next[p] = slices.Clone(digests)
+	}
+	for p, content := range files {
+		next[p] = append(next[p], skills.Digest([]byte(content)))
+	}
+	shippedFileDigests[dir] = next
 	t.Cleanup(func() {
 		if had {
-			shippedSkillHashes[dir] = prev
+			shippedFileDigests[dir] = prev
 		} else {
-			delete(shippedSkillHashes, dir)
-		}
-		if hadSets {
-			shippedSkillFileSets[dir] = prevSets
-		} else {
-			delete(shippedSkillFileSets, dir)
+			delete(shippedFileDigests, dir)
 		}
 	})
 }
@@ -132,8 +131,8 @@ func TestVoiceAgentSkill_listAndUpdateSeeEveryFile(t *testing.T) {
 	if got := state(); got != skillStateStale {
 		t.Errorf("state with an edited reference file = %q, want %q", got, skillStateStale)
 	}
-	if rows := skillUpdateRows(t); len(rows) != 1 || rows[0].Result != "kept" {
-		t.Errorf("update of an edited folder = %+v, want one kept row", rows)
+	if rows := skillUpdateRows(t); len(rows) != 1 || rows[0].Result != "kept" || !strings.Contains(rows[0].Hint, "references/sip.md holds edits") {
+		t.Errorf("update of an edited folder = %+v, want one kept row naming references/sip.md", rows)
 	}
 	if rows := skillUpdateRows(t, "--force"); len(rows) != 1 || rows[0].Result != "updated" {
 		t.Errorf("update --force = %+v, want one updated row", rows)

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -747,18 +746,20 @@ func TestSkillInstall_homeInstallStillOverwrites(t *testing.T) {
 // call its own output an edit.
 func TestSkillHashes_listEveryBundledSkill(t *testing.T) {
 	for _, s := range bundledSkills {
-		if !slices.Contains(shippedSkillHashes[s.dirName], skills.FolderDigest(s.files)) {
-			t.Errorf("%s: the bundled SKILL.md is not in cmd/skill_hashes.go; run `make skill-hashes`", s.selector)
-		}
-		if s.isFolder() && !slices.ContainsFunc(shippedSkillFileSets[s.dirName], func(set []string) bool {
-			return slices.Equal(set, slices.Sorted(maps.Keys(s.files)))
-		}) {
-			t.Errorf("%s: its file set is not in shippedSkillFileSets; run `make skill-hashes`", s.selector)
+		for p, content := range s.files {
+			if !slices.Contains(shippedDigests(s, p), skills.Digest([]byte(content))) {
+				t.Errorf("%s: the bundled %s is not in cmd/skill_hashes.go; run `make skill-hashes`", s.selector, p)
+			}
 		}
 	}
 	for dir := range shippedSkillHashes {
 		if !slices.ContainsFunc(bundledSkills, func(s bundledSkill) bool { return s.dirName == dir }) {
 			t.Errorf("cmd/skill_hashes.go lists %q, which is not a bundled skill", dir)
+		}
+	}
+	for dir := range shippedFileDigests {
+		if !slices.ContainsFunc(bundledSkills, func(s bundledSkill) bool { return s.dirName == dir && s.isFolder() }) {
+			t.Errorf("cmd/skill_hashes.go lists the files of %q, which is not a bundled folder skill", dir)
 		}
 	}
 }

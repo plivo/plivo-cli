@@ -28,21 +28,13 @@ func (s bundledSkill) relPaths() []string {
 	return slices.Concat([]string{skillFileName}, paths[:i], paths[i+1:])
 }
 
-// installedFiles reads, from the skill folder dir, the files s ships and the
-// ones an earlier version shipped (shippedSkillFileSets), so a copy of an older
-// version is read whole even after a later version dropped a file. A file the
-// user added is not read: it is theirs, and it neither makes the copy edited
-// nor gets replaced.
+// installedFiles reads, from the skill folder dir, the files s ships that are
+// there. A file the user added, or one a past version shipped and this one does
+// not, is not read: this version never writes it, so it neither makes the copy
+// edited nor gets replaced.
 func installedFiles(s bundledSkill, dir string) map[string]string {
 	got := map[string]string{}
-	paths := slices.Collect(maps.Keys(s.files))
-	for _, set := range shippedSkillFileSets[s.dirName] {
-		paths = append(paths, set...)
-	}
-	for _, p := range paths {
-		if _, done := got[p]; done {
-			continue
-		}
+	for p := range s.files {
 		switch b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(p))); {
 		case err == nil:
 			got[p] = string(b)
@@ -82,53 +74,37 @@ func skillStateIn(s bundledSkill, dir string) string {
 	return skillStateStale
 }
 
+// shippedDigests lists the digest of every version of the file at path p that a
+// release shipped.
+func shippedDigests(s bundledSkill, p string) []string {
+	digests := shippedFileDigests[s.dirName][p]
+	if p == skillFileName {
+		digests = slices.Concat(digests, shippedSkillHashes[s.dirName])
+	}
+	return digests
+}
+
 // skillEdited reports whether the files got, found in an installed copy of s,
-// hold someone's edits: one differs from the bundled file and the files of no
-// version a release shipped, each taken by that version's own file set, match it.
-// A file left over from another version is not an edit, and neither is a file
-// that is only missing: an install or update puts it back.
+// hold someone's edits.
 func skillEdited(s bundledSkill, got map[string]string) bool {
 	_, edited := skillEditedFile(s, got)
 	return edited
 }
 
-// skillEditedFile is skillEdited with the file to blame: the first of the
-// skill's own files, SKILL.md first, that differs from the bundled one.
+// skillEditedFile is skillEdited with the file to blame. A file is an edit when it
+// differs from the bundled one and from every version of it a release shipped;
+// each file is judged on its own, so a copy left half updated is not an edit. A
+// file that is only missing is not one either: an install or update puts it back.
+// SKILL.md is judged first.
 func skillEditedFile(s bundledSkill, got map[string]string) (string, bool) {
-	changed := ""
 	for _, p := range s.relPaths() {
-		if g, ok := got[p]; ok && crlfToLF(g) != crlfToLF(s.files[p]) {
-			changed = p
-			break
+		g, ok := got[p]
+		if !ok || crlfToLF(g) == crlfToLF(s.files[p]) || slices.Contains(shippedDigests(s, p), skills.Digest([]byte(g))) {
+			continue
 		}
+		return p, true
 	}
-	if changed == "" {
-		for p, g := range got { // a file left over from another version
-			if _, mine := s.files[p]; !mine && crlfToLF(g) != "" {
-				changed = p
-				break
-			}
-		}
-	}
-	if changed == "" {
-		return "", false
-	}
-	sets := shippedSkillFileSets[s.dirName]
-	if len(sets) == 0 { // a skill that is only a SKILL.md
-		sets = [][]string{slices.Collect(maps.Keys(got))}
-	}
-	for _, set := range sets {
-		own := map[string]string{}
-		for _, p := range set {
-			if g, ok := got[p]; ok {
-				own[p] = g
-			}
-		}
-		if len(own) == len(set) && slices.Contains(shippedSkillHashes[s.dirName], skills.FolderDigest(own)) {
-			return "", false
-		}
-	}
-	return changed, true
+	return "", false
 }
 
 // writeSkill puts every file s ships into the folder dir. A folder that is not

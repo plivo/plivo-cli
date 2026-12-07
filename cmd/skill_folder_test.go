@@ -229,13 +229,74 @@ func TestSkillFolder_unreadableFileIsNotOverwritten(t *testing.T) {
 		t.Fatal(err)
 	}
 	ref := filepath.Join(dir, "references", "a.md")
-	if err := os.Chmod(ref, 0o000); err != nil {
+	if err := os.Chmod(ref, 0o200); err != nil { // writable, so only the refusal can keep it
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(ref, 0o644) })
-	if err := installDemo(t, s, root, false, false); err == nil {
+	err := installDemo(t, s, root, false, false)
+	var ce *clierr.Error
+	if !errors.As(err, &ce) || ce.Code != clierr.CodeDestructiveRefused {
+		t.Errorf("an unreadable reference file must be kept and refused, got %v", err)
+	}
+	if err := os.Chmod(ref, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !fileIs(t, ref, s.files["references/a.md"]) {
 		t.Error("an unreadable reference file was overwritten")
 	}
+}
+
+// Each file is judged against the versions of that file, not against whole
+// versions: an edit to a file a later version added is kept, and so is a file of
+// the user's own at a path a later version starts to ship.
+func TestSkillFolder_editToAFileAddedLaterIsKept(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		put  func(t *testing.T, dir string) string // lays out the copy, returns the edited file
+	}{
+		{"an edit to a file the next version added", func(t *testing.T, dir string) string {
+			writeFolderFile(t, dir, "SKILL.md", "x\n")
+			writeFolderFile(t, dir, "references/a.md", "alpha\n")
+			return writeFolderFile(t, dir, "references/deep/b.md", "my own beta\n")
+		}},
+		{"the user's own file at a path the skill starts to ship", func(t *testing.T, dir string) string {
+			writeFolderFile(t, dir, "SKILL.md", "x\n")
+			writeFolderFile(t, dir, "references/a.md", "alpha\n")
+			return writeFolderFile(t, dir, "references/deep/b.md", "mine\n")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, root := demoSkill(), t.TempDir()
+			dir := filepath.Join(root, s.dirName)
+			shipFolderVersion(t, s.dirName, map[string]string{"SKILL.md": "x\n", "references/a.md": "alpha\n"})
+			shipFolderVersion(t, s.dirName, map[string]string{"SKILL.md": "x\n", "references/a.md": "alpha\n", "references/deep/b.md": "beta of the next version\n"})
+			edited := tc.put(t, dir)
+			want, _ := os.ReadFile(edited)
+
+			err := installDemo(t, s, root, false, false)
+			var ce *clierr.Error
+			if !errors.As(err, &ce) || ce.Code != clierr.CodeDestructiveRefused || !strings.Contains(ce.Message, filepath.Join("references", "deep", "b.md")) {
+				t.Fatalf("want the edited file refused and named, got %v", err)
+			}
+			if got, _ := os.ReadFile(edited); string(got) != string(want) {
+				t.Errorf("the edit was overwritten: %q", got)
+			}
+		})
+	}
+}
+
+// A copy left half updated, some files of one release and some of another, holds
+// no edit: the install finishes it.
+func TestSkillFolder_halfUpdatedCopyIsNotAnEdit(t *testing.T) {
+	s, root := demoSkill(), t.TempDir()
+	dir := filepath.Join(root, s.dirName)
+	shipFolderVersion(t, s.dirName, map[string]string{"SKILL.md": "x\n", "references/a.md": "alpha before\n"})
+	writeFolderFile(t, dir, "SKILL.md", "x\n")                             // still the old release
+	writeFolderFile(t, dir, "references/a.md", s.files["references/a.md"]) // already the new one
+	if err := installDemo(t, s, root, false, false); err != nil {
+		t.Fatalf("a half updated copy was refused: %v", err)
+	}
+	wantSkillFiles(t, dir, s)
 }
 
 func TestSkillFolder_pathsAndGuardCoverEveryFile(t *testing.T) {

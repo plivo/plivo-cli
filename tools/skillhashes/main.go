@@ -3,8 +3,8 @@
 // tree. `plivo skill update` replaces an installed copy only when its hash is
 // listed; any other content is the user's own edit and is kept.
 //
-// A skill that is a folder of files digests all of them (see folderDigest); one
-// that is only a SKILL.md digests that file, as before skills had folders.
+// A skill that is a folder of files digests each file on its own; one that is
+// only a SKILL.md digests that file, as before skills had folders.
 //
 // Run it from the repository root with `make skill-hashes`, after
 // `git fetch origin`, whenever a skill file changes. TestSkillHashes fails until
@@ -58,17 +58,28 @@ func main() {
 	b.WriteString("package cmd\n\n")
 	b.WriteString("// shippedSkillHashes lists, per install folder, the digest of every version of\n")
 	b.WriteString("// the skill that has been on main, plus the bundled one (CRLF read as LF).\n")
+	b.WriteString("// A skill that is a folder of files is in shippedFileDigests instead.\n")
 	b.WriteString("var shippedSkillHashes = map[string][]string{\n")
 	total, onRef := 0, 0
-	folderSets := map[string][][]string{}
+	folders := map[string]fileDigests{}
 	for _, s := range bundled {
-		past, current := history, currentFile
-		sets := fileSets{}
 		if s.folder {
-			past = func(ref, dir string) (map[string]bool, error) { return folderHistory(ref, dir, sets) }
-			current = func(dir string) (string, error) { return currentFolder(dir, sets) }
+			digests, err := folderHistory(*ref, s.src)
+			if err != nil {
+				fail(err)
+			}
+			if len(digests) > 0 {
+				onRef++
+			}
+			files, err := skills.Files(path.Base(s.src)) // as `go run` embedded it: the working tree
+			if err != nil {
+				fail(err)
+			}
+			digests.add(files)
+			folders[s.dir] = digests
+			continue
 		}
-		sums, err := past(*ref, s.src)
+		sums, err := history(*ref, s.src)
 		if err != nil {
 			fail(err)
 		}
@@ -84,7 +95,7 @@ func main() {
 		if len(sums) > 0 {
 			onRef++
 		}
-		now, err := current(s.src)
+		now, err := currentFile(s.src)
 		if err != nil {
 			fail(err)
 		}
@@ -97,26 +108,22 @@ func main() {
 		}
 		b.WriteString("\t},\n")
 		total += len(sorted)
-		if s.folder {
-			folderSets[s.dir] = sets.sorted()
-		}
 	}
 	b.WriteString("}\n\n")
-	b.WriteString("// shippedSkillFileSets lists, per folder skill, the set of file paths each distinct\n")
-	b.WriteString("// version of it has shipped, so an installed copy of an older version is read whole\n")
-	b.WriteString("// and judged by its own files, however many a later version dropped or renamed.\n")
-	b.WriteString("var shippedSkillFileSets = map[string][][]string{\n")
-	for _, dir := range slices.Sorted(maps.Keys(folderSets)) {
+	b.WriteString("// shippedFileDigests lists, per folder skill and file, the digest of every\n")
+	b.WriteString("// version of that file that has been on main, plus the bundled one. A file is\n")
+	b.WriteString("// the user's own edit when it matches none of them, whatever version the other\n")
+	b.WriteString("// files of the copy are.\n")
+	b.WriteString("var shippedFileDigests = map[string]map[string][]string{\n")
+	for _, dir := range slices.Sorted(maps.Keys(folders)) {
 		fmt.Fprintf(&b, "\t%q: {\n", dir)
-		for _, set := range folderSets[dir] {
-			b.WriteString("\t\t{")
-			for i, p := range set {
-				if i > 0 {
-					b.WriteString(", ")
-				}
-				fmt.Fprintf(&b, "%q", p)
+		for _, p := range slices.Sorted(maps.Keys(folders[dir])) {
+			fmt.Fprintf(&b, "\t\t%q: {\n", p)
+			for _, h := range slices.Sorted(maps.Keys(folders[dir][p])) {
+				fmt.Fprintf(&b, "\t\t\t%q,\n", h)
+				total++
 			}
-			b.WriteString("},\n")
+			b.WriteString("\t\t},\n")
 		}
 		b.WriteString("\t},\n")
 	}
@@ -174,41 +181,27 @@ func currentFile(path string) (string, error) {
 	return skills.Digest(b), err
 }
 
-// currentFolder is the folder digest of the skill folder as `go run` embedded it,
-// which is the working tree. Its file paths are added to sets.
-func currentFolder(dir string, sets fileSets) (string, error) {
-	files, err := skills.Files(path.Base(dir))
-	if err != nil {
-		return "", err
+// fileDigests collects, per file path inside a folder skill, the digest of every
+// version of that file.
+type fileDigests map[string]map[string]bool
+
+func (d fileDigests) add(files map[string]string) {
+	for p, content := range files {
+		if d[p] == nil {
+			d[p] = map[string]bool{}
+		}
+		d[p][skills.Digest([]byte(content))] = true
 	}
-	sets.add(files)
-	return skills.FolderDigest(files), nil
 }
 
-// fileSets collects the distinct sets of file paths a folder skill has shipped.
-type fileSets map[string][]string
-
-func (s fileSets) add(files map[string]string) {
-	paths := slices.Sorted(maps.Keys(files))
-	s[strings.Join(paths, "\x00")] = paths
-}
-
-// sorted lists the sets in a fixed order.
-func (s fileSets) sorted() [][]string {
-	return slices.SortedFunc(maps.Values(s), func(a, b []string) int {
-		return strings.Compare(strings.Join(a, "\x00"), strings.Join(b, "\x00"))
-	})
-}
-
-// folderHistory returns the folder digest of every version of the skill folder
-// dir in ref's history, none for a skill ref does not have yet. The file paths of
-// every version are added to sets.
-func folderHistory(ref, dir string, sets fileSets) (map[string]bool, error) {
+// folderHistory returns the digests of every version of every file of the skill
+// folder dir in ref's history, none for a skill ref does not have yet.
+func folderHistory(ref, dir string) (fileDigests, error) {
 	revs, err := git("rev-list", "--full-history", ref, "--", dir)
 	if err != nil {
 		return nil, err
 	}
-	sums := map[string]bool{}
+	digests := fileDigests{}
 	for _, rev := range strings.Fields(string(revs)) {
 		// The commit that deletes the folder lists it but no longer holds it.
 		names, err := git("ls-tree", "-r", "--name-only", rev, "--", dir+"/")
@@ -226,15 +219,12 @@ func folderHistory(ref, dir string, sets fileSets) (map[string]bool, error) {
 			}
 			files[strings.TrimPrefix(name, dir+"/")] = string(blob)
 		}
-		if len(files) > 0 {
-			sums[skills.FolderDigest(files)] = true
-			sets.add(files)
-		}
+		digests.add(files)
 	}
-	if len(sums) == 0 && exec.Command("git", "cat-file", "-e", ref+":"+dir).Run() == nil {
+	if len(digests) == 0 && exec.Command("git", "cat-file", "-e", ref+":"+dir).Run() == nil {
 		return nil, fmt.Errorf("no versions of %s in %s; run `git fetch origin` first", dir, ref)
 	}
-	return sums, nil
+	return digests, nil
 }
 
 func git(args ...string) ([]byte, error) {
