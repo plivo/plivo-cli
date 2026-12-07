@@ -47,28 +47,37 @@ func parseURIFlag(v string) (sipURI, error) {
 	return u, nil
 }
 
-// originationURI is parseURIFlag for a URI the API stores, and returns it as
-// sent: host first (hostFirstURI), named on stderr when that rewrote it. It
-// also refuses a user part (user@host), which the API refuses too, an IPv6
-// host, which the API answers "IP from Private IP range is not allowed", and
-// an IPv4 host Plivo can never reach (unreachableKind). sip test keeps all of
-// these, as it only probes from this machine.
-func originationURI(v string) (string, error) {
+// checkOriginationURI is parseURIFlag for a URI the API stores: it also refuses
+// a user part (user@host), which the API refuses too, an IPv6 host, which the
+// API answers "IP from Private IP range is not allowed", and an IPv4 host
+// Plivo can never reach (unreachableKind). sip test keeps all of these, as it
+// only probes from this machine.
+func checkOriginationURI(v string) (sipURI, error) {
 	u, err := parseURIFlag(v)
 	if err != nil {
-		return "", err
+		return sipURI{}, err
 	}
 	if u.User != "" {
-		return "", badURI("has a user part before @, which Plivo refuses on an origination URI: give the host alone")
+		return sipURI{}, badURI("has a user part before @, which Plivo refuses on an origination URI: give the host alone")
 	}
 	if strings.Contains(u.Host, ":") {
-		return "", badURI("has an IPv6 host, which Plivo does not accept: use a hostname or an IPv4 address")
+		return sipURI{}, badURI("has an IPv6 host, which Plivo does not accept: use a hostname or an IPv4 address")
 	}
 	if a, perr := netip.ParseAddr(u.Host); perr == nil {
 		if kind := unreachableKind(netip.PrefixFrom(a, 32)); kind != "" {
-			return "", badURI(fmt.Sprintf("has %s address as its host (%s), which Plivo can never reach: "+
+			return sipURI{}, badURI(fmt.Sprintf("has %s address as its host (%s), which Plivo can never reach: "+
 				"use a public hostname or IPv4 address", kind, u.Host))
 		}
+	}
+	return u, nil
+}
+
+// originationURI is checkOriginationURI for a URI that is sent, and returns it
+// as sent: host first (hostFirstURI), named on stderr when that rewrote it.
+func originationURI(v string) (string, error) {
+	u, err := checkOriginationURI(v)
+	if err != nil {
+		return "", err
 	}
 	s := normalizeSIPURI(v)
 	out, err := hostFirstURI(s, 5061)

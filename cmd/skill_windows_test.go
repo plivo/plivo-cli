@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/plivo/plivo-cli/internal/clierr"
-	"github.com/plivo/plivo-cli/skills"
 )
 
 // junctionedRepo links the repository's .claude/skills/plivo-cli, with mklink
@@ -42,7 +41,7 @@ func TestSkillInstall_projectJunction(t *testing.T) {
 		err, _, _ := execCmd(t, "skill", "install", "--project")
 		var ce *clierr.Error
 		refused := errors.As(err, &ce) && ce.Code == clierr.CodeBadInput
-		wrote := fileIs(t, filepath.Join(copyDir, skillFileName), skills.CLI)
+		wrote := fileIs(t, filepath.Join(copyDir, skillFileName), skillMDOf("plivo-cli"))
 		if refused != (where != "in") || wrote != (where == "in") || (err != nil) != refused {
 			t.Errorf("a junction %q: err = %v, wrote = %v; want it installed only when it is \"in\" the repository, else BAD_INPUT", where, err, wrote)
 		}
@@ -59,7 +58,7 @@ func TestSkillUpdate_projectJunction(t *testing.T) {
 		}
 		want := map[string]string{"in": "updated", "out": "refused"}[where]
 		rows := skillUpdateRows(t)
-		if len(rows) != 1 || rows[0].Result != want || fileIs(t, p, skills.CLI) != (where == "in") {
+		if len(rows) != 1 || rows[0].Result != want || fileIs(t, p, skillMDOf("plivo-cli")) != (where == "in") {
 			t.Errorf("a junction %q: rows = %+v, want one %s row", where, rows, want)
 		}
 	}

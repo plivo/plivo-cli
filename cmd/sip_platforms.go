@@ -43,14 +43,21 @@ type sipPlatform struct {
 	india     string
 	noIndia   bool
 	indiaHost string
-	note      string   // printed when an inbound trunk is created
-	steps     []string // what the guide has you set up on the platform's side
+	note      string // printed when an inbound trunk is created
+	// needsOutbound marks a platform that will not import a number without an
+	// outbound trunk, even for inbound-only use.
+	needsOutbound bool
+	steps         []sipPlatformStep // what the guide has you set up on the platform's side
 	// region is a second region from the platform's own docs: its host and
 	// the addresses its calls come from there.
 	region   *sipPlatformRegion
 	guide    string
 	verified string // YYYY-MM-DD the values were last checked
 }
+
+// sipPlatformStep is one thing to set up on the platform's side. dir is the
+// direction of the connection it belongs to, or empty when it applies to both.
+type sipPlatformStep struct{ dir, text string }
 
 type sipPlatformRegion struct {
 	name, host string
@@ -66,10 +73,10 @@ var sipPlatforms = []sipPlatform{
 		india: "need region pinning on the LiveKit project (<project>.india.sip.livekit.cloud), " +
 			"or calls fail to connect.",
 		indiaHost: "<project>.india.sip.livekit.cloud",
-		steps: []string{
-			"In LiveKit, set up an inbound trunk and a dispatch rule that accept calls to your Plivo number.",
-			"In LiveKit, create an outbound trunk with the Plivo outbound trunk's trunk_domain (its Termination SIP Domain) and the credential's username and password.",
-			"If you turn on secure trunking in Plivo (--secure), turn it on in LiveKit too.",
+		steps: []sipPlatformStep{
+			{dirInbound, "In LiveKit, set up an inbound trunk and a dispatch rule that accept calls to your Plivo number."},
+			{dirOutbound, "In LiveKit, create an outbound trunk with the Plivo outbound trunk's trunk_domain (its Termination SIP Domain) and the credential's username and password."},
+			{"", "If you turn on secure trunking in Plivo (--secure), turn it on in LiveKit too."},
 		},
 		guide: "livekit", verified: "2026-10-08",
 	},
@@ -83,9 +90,9 @@ var sipPlatforms = []sipPlatform{
 		outbound: "credential", secure: true,
 		india:     "need an ElevenLabs India deployment and --uri sip.rtc.in.residency.elevenlabs.io.",
 		indiaHost: "sip.rtc.in.residency.elevenlabs.io",
-		steps: []string{
-			"In ElevenLabs, import your Plivo number to accept incoming calls.",
-			"In ElevenLabs, set up outbound calling with the Plivo outbound trunk's trunk_domain (its Termination SIP Domain) and the credential's username and password.",
+		steps: []sipPlatformStep{
+			{dirInbound, "In ElevenLabs, import your Plivo number to accept incoming calls."},
+			{dirOutbound, "In ElevenLabs, set up outbound calling with the Plivo outbound trunk's trunk_domain (its Termination SIP Domain) and the credential's username and password."},
 		},
 		guide: "elevenlabs", verified: "2026-10-08",
 	},
@@ -96,14 +103,16 @@ var sipPlatforms = []sipPlatform{
 			{"sip.retellai.com", 0, "tls"},
 			{"sip.retellai.com", 0, "udp"}, // from Retell's docs; Plivo's guide uses tcp
 		},
-		outbound: "credential",
-		india:    "need Retell to confirm that your deployment terminates SIP in India.",
+		outbound:      "credential",
+		india:         "need Retell to confirm that your deployment terminates SIP in India.",
+		needsOutbound: true,
 		note: "Retell will not import a number without an outbound trunk's domain and credential, " +
 			"even for inbound-only use: create an outbound trunk too.",
-		steps: []string{
-			"In Retell, import the number in E.164 with Termination URI set to the Plivo outbound trunk's trunk_domain, " +
-				"the credential's username and password, and Outbound Transport TCP (TLS if the trunk is secure).",
-			"In Retell, bind an inbound agent and an outbound agent to the number.",
+		steps: []sipPlatformStep{
+			{"", "In Retell, import the number in E.164 with Termination URI set to the Plivo outbound trunk's trunk_domain, " +
+				"the credential's username and password, and Outbound Transport TCP (TLS if the trunk is secure)."},
+			{dirInbound, "In Retell, bind an inbound agent to the number."},
+			{dirOutbound, "In Retell, bind an outbound agent to the number."},
 		},
 		guide: "retell", verified: "2026-10-08",
 	},
@@ -120,9 +129,9 @@ var sipPlatforms = []sipPlatform{
 		india:   "are not supported (Plivo's India calling guide).",
 		noIndia: true,
 		region:  &sipPlatformRegion{name: "EU", host: "sip.eu.vapi.ai", ips: []string{"63.182.83.170/32"}},
-		steps: []string{
-			"In Vapi, set up outbound calling with the Plivo outbound trunk's trunk_domain (its Termination SIP Domain).",
-			"In Vapi, register your Plivo number to accept incoming calls.",
+		steps: []sipPlatformStep{
+			{dirOutbound, "In Vapi, set up outbound calling with the Plivo outbound trunk's trunk_domain (its Termination SIP Domain)."},
+			{dirInbound, "In Vapi, register your Plivo number to accept incoming calls."},
 		},
 		guide: "vapi", verified: "2026-10-08",
 	},

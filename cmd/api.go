@@ -10,11 +10,13 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/plivo/plivo-cli/internal/api"
 	"github.com/plivo/plivo-cli/internal/clierr"
 	"github.com/plivo/plivo-cli/internal/output"
+	"github.com/plivo/plivo-cli/internal/redact"
 	"github.com/plivo/plivo-cli/internal/version"
 	"github.com/spf13/cobra"
 )
@@ -173,30 +175,34 @@ func runAPI(cmd *cobra.Command, args []string) error {
 		fullURL = fullURL + sep + q.Encode()
 	}
 
+	// What is printed is redacted, like every other body the CLI shows; what is
+	// sent below is bodyBytes as given.
+	shown, shownURL := redact.Body(bodyBytes), redact.URL(fullURL)
+
 	if explainFlag {
-		fmt.Fprintf(os.Stderr, "Will %s %s\n", method, fullURL)
-		if len(bodyBytes) > 0 {
-			fmt.Fprintf(os.Stderr, "  body: %s\n", string(bodyBytes))
+		fmt.Fprintf(os.Stderr, "Will %s %s\n", method, shownURL)
+		if len(shown) > 0 {
+			fmt.Fprintf(os.Stderr, "  body: %s\n", string(shown))
 		}
 	}
 
 	if dryRun {
-		fmt.Fprintf(os.Stderr, "[dry-run] %s %s\n", method, fullURL)
-		if len(bodyBytes) > 0 {
+		fmt.Fprintf(os.Stderr, "[dry-run] %s %s\n", method, shownURL)
+		if len(shown) > 0 {
 			var pretty bytes.Buffer
-			if json.Indent(&pretty, bodyBytes, "  ", "  ") == nil {
+			if json.Indent(&pretty, shown, "  ", "  ") == nil {
 				fmt.Fprintf(os.Stderr, "  body:\n  %s\n", pretty.String())
 			} else {
-				fmt.Fprintf(os.Stderr, "  body: %s\n", string(bodyBytes))
+				fmt.Fprintf(os.Stderr, "  body: %s\n", string(shown))
 			}
 		}
 		return nil
 	}
 
 	if logLevel == "debug" {
-		fmt.Fprintf(os.Stderr, "[%s] %s\n", method, fullURL)
-		if len(bodyBytes) > 0 {
-			fmt.Fprintf(os.Stderr, "  body: %s\n", string(bodyBytes))
+		fmt.Fprintf(os.Stderr, "[%s] %s\n", method, shownURL)
+		if len(shown) > 0 {
+			fmt.Fprintf(os.Stderr, "  body: %s\n", string(shown))
 		}
 	}
 
@@ -208,10 +214,24 @@ func runAPI(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		// Transport-level failure — map to NETWORK_ERROR so the renderer +
 		// exit code stay consistent with the rest of the CLI.
-		return clierr.NetworkError(fullURL, err)
+		// The error text carries the URL as sent, query included.
+		return clierr.NetworkError(shownURL, maskURLInError(err, fullURL))
 	}
 
 	return renderAPIResponse(resp, respBytes)
+}
+
+// maskURLInError returns err with the request URL in its text masked. The text
+// holds the URL as the HTTP client printed it, escaped again and quoted, so the
+// URL as given is not enough to find it.
+func maskURLInError(err error, fullURL string) error {
+	msg := strings.ReplaceAll(err.Error(), fullURL, redact.URL(fullURL))
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		msg = strings.ReplaceAll(msg, strconv.Quote(ue.URL), strconv.Quote(redact.URL(ue.URL)))
+		msg = strings.ReplaceAll(msg, ue.URL, redact.URL(ue.URL))
+	}
+	return errors.New(msg)
 }
 
 // resolveAPIMethodAndPath picks the HTTP method + path from positional args

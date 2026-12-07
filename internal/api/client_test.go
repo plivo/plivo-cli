@@ -313,6 +313,22 @@ func TestDo_dryRun_skipsHTTPAndPrintsURL(t *testing.T) {
 	}
 }
 
+func TestDo_dryRun_masksACredentialInTheQuery(t *testing.T) {
+	srv, _ := newCapturingServer(t, 200, `{}`, nil)
+	c := New("MAabc", "tok", time.Second)
+	c.BaseURL = srv.URL
+	c.DryRun = true
+
+	out := captureStderr(t, func() {
+		if _, err := c.Do("GET", srv.URL+"/x", nil, url.Values{"token": {"fake-tok-dry"}, "limit": {"5"}}, nil); err != nil {
+			t.Error(err)
+		}
+	})
+	if strings.Contains(out, "fake-tok-dry") || !strings.Contains(out, "token=[REDACTED]") || !strings.Contains(out, "limit=5") {
+		t.Errorf("dry-run must mask the credential and keep the rest of the query: %q", out)
+	}
+}
+
 func TestDo_dryRun_doesNotCallServer(t *testing.T) {
 	called := false
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

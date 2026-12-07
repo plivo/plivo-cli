@@ -449,8 +449,11 @@ Flags:
       --answer-method string   GET|POST
       --answer-url string      new answer URL
       --app-name string        new application name
+      --credential string      credential uuid from the SIP Authentication API, POST /SipAuth/Credential/ (not a plivo sip credentials one); with --sip-auth-type credential or ip_acl_and_credential
       --hangup-url string      new hangup URL
+      --ip-acl string          IP access control list uuid from the SIP Authentication API, POST /SipAuth/IpAccessControlList/ (not a plivo sip ip-acl one); with --sip-auth-type ip_acl or ip_acl_and_credential
       --message-url string     new message URL
+      --sip-auth-type string   how the app's SIP calls authenticate: ip_acl|credential|ip_acl_and_credential; none clears it
 ```
 
 ---
@@ -3017,6 +3020,15 @@ Trunking: the origination URI, the credential or IP access control list, the
 inbound and outbound trunks, the numbers update that routes the number, and
 what to set up on the platform's side. It only reads, and changes nothing.
 
+--direction inbound plans only what takes calls in (the URI, the inbound trunk
+and the route); --direction outbound only what places them (the outbound auth
+and the outbound trunk). The default, both, plans all of it.
+
+--uri <host> puts your own SIP host in the URI step in place of the preset's
+placeholder (LiveKit's <project>.sip.livekit.cloud), so that step runs as
+printed; the preset still adds the port and transport. It takes the values
+`sip uris create --uri` does, and is refused with --direction outbound.
+
 It checks the number first: it must be on this account, with voice enabled.
 An India (+91) number must pass the compliance check `numbers update` runs,
 and the platform must support Indian numbers: Vapi does not. The plan stops at
@@ -3035,14 +3047,18 @@ Examples:
 
 ```
   plivo sip connect plan --number +14155551234 --platform livekit
+  plivo sip connect plan --number +14155551234 --platform livekit --uri my-project.sip.livekit.cloud
+  plivo sip connect plan --number +14155551234 --platform livekit --direction inbound
   plivo sip connect plan --number +14155551234 --platform vapi -o json
 ```
 
 Flags:
 
 ```
-      --number string     number to connect, e.g. +14155551234 (required)
-      --platform string   livekit|elevenlabs|retell|vapi (required)
+      --direction string   inbound|outbound|both: which side of the connection to plan (default "both")
+      --number string      number to connect, e.g. +14155551234 (required)
+      --platform string    livekit|elevenlabs|retell|vapi (required)
+      --uri string         your SIP host for the URI step, in place of the preset's: host, host:port or host;transport=…
 ```
 
 ---
@@ -3664,11 +3680,13 @@ Install an agent skill so coding agents auto-load the reference
 
 Install a Plivo agent skill.
 
-A skill is a single-file reference (SKILL.md) written for LLM coding agents.
-They are bundled in the binary, so this writes them out without a network call.
+A skill is a folder written for LLM coding agents: a SKILL.md and, for some
+skills, reference files beside it. They are bundled in the binary, so this
+writes them out without a network call.
 
   agents           build, test and publish Plivo CX agents (AI conversation flows)
   cli              the CLI reference — use `plivo` instead of raw curl
+  voice-agent      put a voice agent on real calls (Audio Streaming or SIP trunking), India and US, to go-live
   audio-streaming  a voice bot on real calls with <Stream>, from setup to go-live
   sip-trunking     connect an AI voice platform over SIP trunking
   tts              turn text into speech with Plivo voices from the CLI
@@ -3677,22 +3695,23 @@ They are bundled in the binary, so this writes them out without a network call.
   all              every listed skill
 
 With no argument, installs the CLI skill (unchanged from previous releases).
-Each skill lands at ~/.claude/skills/<skill>/SKILL.md by default, where Claude
-Code and Cursor read skills; --agent codex installs into ~/.agents/skills, where
-Codex reads them. Use --dir to target another agent's skills directory, or
---print to write the content to stdout so any other tool can capture it; both
-act on a single skill.
+Each skill lands at ~/.claude/skills/<skill>/ by default, where Claude Code and
+Cursor read skills; --agent codex installs into ~/.agents/skills, where Codex
+reads them. Use --dir to target another agent's skills directory, or --print to
+write the content to stdout so any other tool can capture it (a skill with
+reference files prints each under a "=== <skill>/<file> ===" header); both act on
+a single skill. Files you add to an installed skill folder are left alone.
 
 --project installs into the git repository you are in instead, at
 <repo>/.claude/skills/<skill>/SKILL.md, so everyone who clones it gets the
 skill.
 
-An installed copy that matches no released version holds someone's edits, so
-it is kept unless you pass --force, as `plivo skill update` does. A retired
+An installed file that matches no released version holds someone's edits, so
+the skill is kept unless you pass --force, as `plivo skill update` does. A retired
 skill that an install replaces keeps its file, renamed SKILL.md.retired.
 
 ```
-plivo skill install [agents|cli|audio-streaming|sip-trunking|tts|voice-xml|call-forwarding|all] [flags]
+plivo skill install [agents|cli|voice-agent|audio-streaming|sip-trunking|tts|voice-xml|call-forwarding|all] [flags]
 ```
 
 Examples:
@@ -3700,6 +3719,7 @@ Examples:
 ```
   plivo skill install                    # CLI skill -> ~/.claude/skills/plivo-cli/
   plivo skill install agents             # -> ~/.claude/skills/plivo-cx-agents/
+  plivo skill install voice-agent        # -> ~/.claude/skills/plivo-voice-agent/
   plivo skill install audio-streaming    # -> ~/.claude/skills/plivo-audio-streaming/
   plivo skill install tts                # -> ~/.claude/skills/plivo-tts/
   plivo skill install voice-xml          # -> ~/.claude/skills/plivo-voice-xml/
@@ -5144,9 +5164,14 @@ plivo voice multiparty participant add <mpc_uuid_or_name> [flags]
 Flags:
 
 ```
-      --from string   source number for the dial-out (required)
-      --role string   participant role: agent|supervisor|customer (default "agent")
-      --to string     destination number to add (required)
+      --ai-agent-stream-content-type string             ai-agent only: audio content type (API default audio/x-l16;rate=8000)
+      --ai-agent-stream-extra-headers stringArray       ai-agent only: custom header for the agent's WebSocket as key=value (repeatable); not masked in --dry-run output, so no secrets in it
+      --ai-agent-stream-service-url string              ai-agent only: WebSocket URL (ws:// or wss://) the agent's audio streams to (required for ai-agent)
+      --ai-agent-stream-status-callback-method string   ai-agent only: GET|POST (API default POST)
+      --ai-agent-stream-status-callback-url string      ai-agent only: URL that receives the stream's status events
+      --from string                                     source number for the dial-out (required for every role)
+      --role string                                     participant role: agent|supervisor|customer|ai-agent (default "agent")
+      --to string                                       destination number to add (required for every role; for ai-agent Plivo does not dial it, any Plivo number on the account works)
 ```
 
 ---

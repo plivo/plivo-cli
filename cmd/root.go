@@ -319,7 +319,7 @@ func getClient() (*api.Client, string, error) {
 	c.DryRun = dryRunFlag
 	if logLevel == "debug" {
 		c.LogRequest = func(method, url string, body []byte) {
-			fmt.Fprintf(os.Stderr, "[%s] %s\n", method, url)
+			fmt.Fprintf(os.Stderr, "[%s] %s\n", method, redact.URL(url))
 			if len(body) > 0 {
 				// Redacted: debug output lands in terminal recordings,
 				// CI logs, support attachments and agent transcripts.

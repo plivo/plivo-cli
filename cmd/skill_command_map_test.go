@@ -4,8 +4,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-
-	"github.com/plivo/plivo-cli/skills"
 )
 
 // mapBlock pulls the fenced block under "## Top-level command map".
@@ -40,7 +38,7 @@ func skillCommandMapEntries(md string) map[string]bool {
 func TestSkillCommandMap_matchesRealTree(t *testing.T) {
 	builtin := map[string]bool{"completion": true, "help": true}
 
-	entries := skillCommandMapEntries(skills.CLI)
+	entries := skillCommandMapEntries(skillMDOf("plivo-cli"))
 	if len(entries) == 0 {
 		t.Fatal("found no 'Top-level command map' block in the CLI skill; either " +
 			"the heading moved or this test's regex is out of sync — check both " +

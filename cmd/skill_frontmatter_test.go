@@ -20,7 +20,7 @@ var (
 func TestBundledSkills_frontmatterFollowsAgentSkillsSpec(t *testing.T) {
 	for _, s := range bundledSkills {
 		t.Run(s.selector, func(t *testing.T) {
-			content := strings.ReplaceAll(s.content, "\r\n", "\n")
+			content := strings.ReplaceAll(s.skillMD(), "\r\n", "\n")
 			rest, ok := strings.CutPrefix(content, "---\n")
 			if !ok {
 				t.Fatal("SKILL.md does not open with a frontmatter block")

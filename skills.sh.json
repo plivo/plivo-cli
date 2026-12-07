@@ -15,7 +15,7 @@
     {
       "title": "Voice agents",
       "description": "Put a voice agent on real phone calls.",
-      "skills": ["plivo-sip-trunking", "plivo-audio-streaming", "plivo-voice-xml"]
+      "skills": ["plivo-voice-agent", "plivo-sip-trunking", "plivo-audio-streaming", "plivo-voice-xml"]
     },
     {
       "title": "Call forwarding",
