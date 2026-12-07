@@ -28,10 +28,11 @@
 # WSL / Git Bash). Requires the repo to be public.
 #
 # Env overrides:
-#   PLIVO_SKILL_DIR   where to drop the skill folder
+#   PLIVO_SKILL_DIR   the folder the skill's files are written into
 #                     (default: ~/.claude/skills/<skill> — Claude Code.
-#                      Point it at another agent's skills directory to install
-#                      there instead. Only valid when installing ONE skill.)
+#                      Point it at <another agent's skills directory>/<skill>
+#                      to install there instead. Only valid when installing
+#                      ONE skill.)
 set -e
 
 REPO="plivo/plivo-cli"
@@ -156,4 +157,4 @@ echo "✓ Installed:"
 printf '%s' "$INSTALLED"
 echo
 echo "Agents that read ~/.claude/skills (e.g. Claude Code) will auto-load them."
-echo "Other agents: point PLIVO_SKILL_DIR at their skills directory and re-run."
+echo "Other agents: point PLIVO_SKILL_DIR at <their skills directory>/<skill> and re-run."
