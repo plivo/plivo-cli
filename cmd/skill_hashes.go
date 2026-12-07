@@ -195,6 +195,7 @@ var shippedFileDigests = map[string]map[string][]string{
 		},
 		"references/external-numbers.md": {
 			"743e080caac2901116476bee930a86a72bd044976565b8f3b5a63fed88fce40e",
+			"fdfd88b799ddd2508348030179710551f8a5070ad6373ff252b62c11d1c0e7a7",
 		},
 		"references/go-live.md": {
 			"b00ea94ad2db8b0861e5b49a357b4c01de2044e90ba41e67ee65692886c584d3",
@@ -207,11 +208,13 @@ var shippedFileDigests = map[string]map[string][]string{
 		},
 		"references/sip.md": {
 			"783a7244e52f10971fb5cdcbd588a289b503b438f5dbd79abfe45f794511e910",
+			"e9bd8ee13687a245a08bb16a1c4cfe3bf84ae7bcfdb8f8fbc2cdc28e5545e646",
 		},
 		"references/stream-xml.md": {
 			"04e97fb0dc6b257cd70b2409a24e80c902b7282fa34b9070ec1cef5e5cef8bbd",
 		},
 		"references/streaming.md": {
+			"21bb377f02a501359dd0fcea9bcdc4d613ccab3b4e83cee0a39f7d0a6f07e3b9",
 			"8756a0f61b44fbb2e07a30bcdec475736521895f993d7d7e9e4ed8126a3fb496",
 		},
 	},
