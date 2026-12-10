@@ -312,7 +312,7 @@ func (f *Fetcher) buildCorpus(refresh bool) (corpus string, complete bool, err e
 		return "", false, fmt.Errorf("the docs index at %s lists no pages", f.BaseIndex)
 	}
 	if f.Progress != nil {
-		fmt.Fprintf(f.Progress, "Reading %d docs pages (the first search of the day, about 15 s)...\n", len(jobs))
+		fmt.Fprintf(f.Progress, "Reading %d docs pages (the first search of the day, up to 30 s)...\n", len(jobs))
 	}
 
 	type result struct {

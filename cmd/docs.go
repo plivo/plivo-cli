@@ -39,7 +39,7 @@ var docsSearchCmd = &cobra.Command{
 	Short: "Search the docs full text",
 	Long: `Search every documentation page.
 
-The first search of the day reads all the pages (about 15 seconds); later ones
+The first search of the day reads all the pages (up to 30 seconds); later ones
 use the cache. A page matches only if it contains ALL the keywords, ranked by
 how often they appear. Matching is case-insensitive and substring-based, so
 partial words and API field names both work.`,
