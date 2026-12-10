@@ -62,7 +62,13 @@ Your setup
 |---|---|---|
 | Build | How will you connect your voice agent to calls? | Audio Streaming: "Plivo sends the call's audio to your WebSocket. For Pipecat or your own code." · SIP trunking: "Plivo sends the call to a voice platform such as LiveKit, ElevenLabs, Vapi or Retell." |
 
-Audio Streaming, then: the user's own agent ("My own agent" in `streaming.md`). No agent yet: "No agent yet" in `streaming.md` (points to Pipecat's Plivo example).
+Audio Streaming, then ask Agent. Skip it when the user named the agent's address, the pre-check found it (step 6), or the user asked for the echo test:
+
+| Header | Question | Options |
+|---|---|---|
+| Agent | What should answer the calls? | My own agent: "Plivo sends the call to the agent you already have." · Echo test: "A tiny test agent repeats what you say. No AI, no keys. It proves the line works." · No agent yet: "I'll point you to Pipecat's Plivo example." |
+
+My own agent: "My own agent" in `streaming.md`. Echo test: `echo-test.md`, then the link, app and test call in `streaming.md`. No agent yet: "No agent yet" in `streaming.md`.
 
 SIP trunking: ask Calls (below) first, then the platform and its SIP address (`sip.md`), create the trunks, route the number to them, test, and go live.
 
@@ -82,7 +88,7 @@ What I know so far
 Account:   <account name> (<abcd…wxyz>) · credit above 0 · <INR: India | USD: US> (checked)
 Number:    <masked>, <city>, now on <app or trunk>          (your account; one line per number)
 India:     <KYC · purpose · series>                         (checked / not known)
-Build:     <Audio Streaming: own agent | SIP: <platform>> → <reference file>
+Build:     <Audio Streaming: own agent, echo test or no agent yet | SIP: <platform>> → <reference file>
 Calls:     <incoming | outgoing | both | not asked yet>      (you said)
 Done:      <steps>                        Next: <step>
 Built:     <apps, trunks, numbers rented, agent folder, each with its rollback>
@@ -94,6 +100,7 @@ Approved:  <each yes: what it covered, for which number, direction and target>
 | What you know | Path | Read next |
 |---|---|---|
 | Build: Audio Streaming | Streaming | `references/streaming.md` (`stream-xml.md` for the XML, audio messages, callbacks, signatures) |
+| Agent: echo test (no agent, no keys) | Echo test | `references/echo-test.md`, then `streaming.md` for the link, app and test call |
 | Build: SIP trunking | SIP | `references/sip.md` |
 | KYC or number missing | Setup | `references/setup.md`; India: `references/india.md` |
 | A call failed, or a code or call ID given | Debug | `references/debugging.md` |
@@ -153,9 +160,9 @@ Track these as tasks; one is done only when its check passes. Skip work already 
 6. Check the call record (`streaming.md` or `sip.md`)
 7. Finish and report
 
-Result question, after every test call: "Did your voice agent talk with you?" (header Result) · Yes, it worked · Slow or choppy · Silence · The call did not connect. A connected call is not proof.
+Result question, after every test call: "Did your voice agent talk with you?" (header Result) · Yes, it worked · Slow or choppy · Silence · The call did not connect. A connected call is not proof. The echo test asks "Did you hear your voice repeated?" instead (`echo-test.md`).
 
-Readiness question, own agent on streaming, before the first audio probe: "Run the full check? It connects to your agent and sends a short test sound, which can use its AI services. No phone call." (header Readiness) · Run it · Skip it. Not for SIP readiness (no audio probe).
+Readiness question, own agent on streaming, before the first audio probe: "Run the full check? It connects to your agent and sends a short test sound, which can use its AI services. No phone call." (header Readiness) · Run it · Skip it. Not for the echo test (no AI services) or SIP readiness (no audio probe).
 
 ## Debug
 

@@ -4,11 +4,11 @@ Read this on the Audio Streaming path, after the Build and Agent answers in SKIL
 
 Every streamed voice agent needs two addresses: an answer URL that returns the call's XML, and a WebSocket URL that the XML's `<Stream>` points at. Before you leave "The agent", note the answer path and method and the WebSocket URL: every later step uses them.
 
-The Agent answer (SKILL.md) picks the section: **My own agent** (or "No agent yet"). A failed call is Debug in SKILL.md.
+The Agent answer (SKILL.md) picks the section: **My own agent** (or "No agent yet"). "Echo test" is `echo-test.md`, which comes back here for the link, app and test call. A failed call is Debug in SKILL.md.
 
 ## No agent yet
 
-Say: "This skill connects an agent you have. To start one, use Pipecat's Plivo example: `git clone --depth 1 https://github.com/pipecat-ai/pipecat-examples.git`, then `pipecat-examples/plivo-chatbot/inbound` (its README lists the keys). Run it, then come back with its answer URL." Then continue with "My own agent" when they return. Do not set it up for them.
+Say: "This skill connects an agent you have. To start one, use Pipecat's Plivo example: `git clone --depth 1 https://github.com/pipecat-ai/pipecat-examples.git`, then `pipecat-examples/plivo-chatbot/inbound` (its README lists the keys). Run it, then come back with its answer URL." Then continue with "My own agent" when they return. Do not set their agent up for them. Offer the echo test (`echo-test.md`) in the meantime: it checks the number and the line before the agent exists.
 
 ## My own agent
 
@@ -57,7 +57,7 @@ Skip this for an agent on a public `https` host. On this computer: Plivo cannot 
 |---|---|---|
 | Install | Install Cloudflare's tunnel tool (cloudflared) with Homebrew? About 25 MB. | Install · I'll do it |
 
-Cloudflare or ngrok, in the background, on the agent's port (7860 for Pipecat's Plivo example):
+Cloudflare or ngrok, in the background, on the agent's port (7860 for Pipecat's Plivo example, 8765 for the echo test):
 
 ```bash
 cloudflared tunnel --config /dev/null --url http://127.0.0.1:<port> > cloudflared.log 2>&1
@@ -89,7 +89,7 @@ plivo voice streams forward --number <+number> --app <app_id> --to ws://127.0.0.
 
 ## The app
 
-Incoming or both only. Outgoing only builds no app: `calls make` takes the answer URL directly ("Test call"). Name it `audio-stream-<bot>-<n>`: `<bot>` is `custom`, `<n>` one more than the highest in use. List the ones in use (the API matches `app_name` by prefix):
+Incoming or both only. Outgoing only builds no app: `calls make` takes the answer URL directly ("Test call"). Name it `audio-stream-<bot>-<n>`: `<bot>` is `echo` for the echo test, else `custom`, `<n>` one more than the highest in use. List the ones in use (the API matches `app_name` by prefix):
 
 ```bash
 plivo api GET /Application/ --query app_name=audio-stream-<bot>- --query limit=20 -o json   # while meta.next is set, add --query offset=20, 40, ...
@@ -128,7 +128,7 @@ On an Indian number, `numbers update` refuses the link (`--dry-run` included) wh
 
 ## Readiness
 
-Read-only. Run it before the first test call (stage 5), for "it already works", and before go-live. Levels, in order. Own agent: before the full run ask the Readiness question (SKILL.md), unless that yes was already given for a `streams test` this setup (then use `--xml-only`; the audio is proven).
+Read-only. Run it before the first test call (stage 5), for "it already works", and before go-live. Levels, in order. Own agent: before the full run ask the Readiness question (SKILL.md), unless that yes was already given for a `streams test` this setup (then use `--xml-only`; the audio is proven). The echo test has no AI services: skip the question.
 
 | Level | Adds | Cost |
 |---|---|---|
