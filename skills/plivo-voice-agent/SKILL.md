@@ -21,7 +21,7 @@ This file asks the questions, keeps the card and picks the path. Read a `referen
 - Never run `plivo login` (the user does). Never read, print or ask for an API key or password: the user writes them into `.env` with an editor; check key names only.
 - Before moving a number to an app or trunk (incoming), record its current `application` from `plivo numbers get <number> -o json`. That is the rollback. `numbers update` cannot put back an empty `application`: say so before you move it. Outgoing only moves nothing: no rollback.
 - Report only what you saw: checked, not known, or failed. A call worked only when the record, the agent's or platform's log and a person who heard it agree.
-- Keep the user's own agent as it is: code, platform, speech-to-text, model and voice. This skill only connects calls.
+- Keep the user's own agent as it is: code, platform, speech-to-text, model and voice, unless they pick Plivo TTS ("Reply voice" in `streaming.md`). Otherwise this skill only connects calls.
 
 ## Talking to the user
 
@@ -109,7 +109,8 @@ Approved:  <each yes: what it covered, for which number, direction and target>
 | "It works, is it ready?" | Readiness, read-only | "Readiness" in `streaming.md` or `sip.md`, then `go-live.md` |
 | India | Add the India checks | `references/india.md`, before renting, linking or any call |
 | Calls are outgoing or both | Outbound checks | "Outbound" in `references/go-live.md`, before the first call to anyone but the user |
-| Speech-to-text, model or voice of the user's own agent | (none yet) | Keep the user's services |
+| Speech-to-text or model of the user's own agent | (none) | Keep the user's services |
+| Voice of the user's agent: Plivo TTS (Koyal) | Streaming | "Reply voice" in `streaming.md` |
 
 Say in one sentence which path and why.
 
@@ -184,4 +185,4 @@ If an incoming number came from another app or trunk, ask "Done testing. What sh
 
 `plivo docs search "<terms>"`, then `plivo docs show <path> -o table`. If `plivo docs` fails, do not run it again: read `https://plivo.com/docs/<path>.md` (the same path) instead. Then `plivo ask "<question>"` (sees the account; small rate limit shared with `diagnose`; the docs win). Then Plivo support (<https://support.plivo.com>) with the call ID and UTC time.
 
-Other skills: `plivo-voice-xml` for menus, call-flow XML and forwarded calls; `plivo-tts` for audio files; `plivo-cli` for anything else in Plivo.
+Other skills: `plivo-voice-xml` for menus, call-flow XML and forwarded calls; `plivo-tts` for audio files and for the voice of an agent ("Reply voice" in `streaming.md`); `plivo-cli` for anything else in Plivo.

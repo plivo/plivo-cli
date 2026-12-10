@@ -42,6 +42,21 @@ A short list: each check that passed; each warning with its fix (from `stream-xm
 - External number route (`external-numbers.md`, Option 2): skip Try a call; create the app ("The app"), then go back to that file. Its test replaces both.
 - The call fails, or the user said it already failed: Debug in SKILL.md.
 
+## Reply voice
+
+Ask only when the user asks about the agent's voice (text-to-speech, "Plivo TTS"), or builds a new agent from Pipecat's example. Never for an agent that already speaks: its voice stays (SKILL.md, rules).
+
+| Header | Question | Options |
+|---|---|---|
+| Reply voice | Which voice should speak your agent's replies? | Plivo TTS (Koyal) (recommended): "Plivo's own voices, billed per character. Needs Pipecat 1.18.0 or later." · My agent's own voice: "Keep the service it uses now, such as Cartesia, ElevenLabs or OpenAI." |
+
+My agent's own voice: nothing changes. Plivo TTS (Koyal), Plivo's own text-to-speech model:
+
+1. `plivo skill install tts` when it is not installed (`plivo skill install tts --print` reads it). Follow its steps V2 (the voice and language: ask the language there), V3 (the audio format) and the bullet of V4 for the user's framework. Skip V1: the call path is set here, and the test call is this file's.
+2. The user adds `PLIVO_VOICE_ID=<id>` to `.env` beside their other Plivo values, with an editor. Never read, print or ask for a key.
+3. Pipecat: `uv add "pipecat-ai[plivo]>=1.18.0"` and replace the agent's `tts = ...` block with the `PlivoTTSService` that V4 shows. Show the change and let the user apply it; edit their agent only when they ask. If `pipecat.services.plivo` does not import, `uv pip show pipecat-ai` must show 1.18.0 or later and the agent must run through `uv run`.
+4. Plivo's TTS bills per character, so the agent's greeting costs money as soon as a client connects: the audio probe (`streams test`) and the test call both bill. Before each, estimate the characters of the greeting (the agent writes it: say it is an estimate) and ask "Run a test of about <N> characters now? Plivo bills per character." (header Run test) · Run it · Not now.
+
 ## The temporary link
 
 Skip this for an agent on a public `https` host. On this computer: Plivo cannot reach the agent until a temporary public link points at it. Say so in one sentence: "Plivo needs a temporary public link to reach the agent on your computer. It stops when you close it." Ask only when ngrok or the Plivo CLI option qualifies (below); with only Cloudflare left, say "I'll use Cloudflare's free link." and go on:
