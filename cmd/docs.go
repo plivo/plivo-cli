@@ -10,7 +10,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// `plivo docs` reads the docs site's own llms.txt and per-page Markdown, so it
+// `plivo docs` reads the docs site's own llms.txt, sitemap and per-page Markdown, so it
 // needs no credentials and no server-side search. Deliberately does not call
 // getClient — asking someone to log in to read public docs would be absurd, and
 // it means this works in a fresh container or CI job.
@@ -27,9 +27,10 @@ var docsCmd = &cobra.Command{
 	Short: "Read the Plivo docs from the terminal",
 	Long: `Read the Plivo documentation without leaving the shell.
 
-Backed by the docs site's own machine-readable files (llms.txt and each page's
-Markdown), so no credentials are needed. A search reads every page once and
-caches the text under ~/.plivo/cache for a day; pass --refresh to re-fetch.`,
+Backed by the docs site's own machine-readable files (llms.txt, sitemap.xml and
+each page's Markdown), so no credentials are needed. A search reads every page
+once and caches the text under ~/.plivo/cache for a day; pass --refresh to
+re-fetch.`,
 	Args: cobra.NoArgs,
 	RunE: groupRunE,
 }
@@ -39,10 +40,11 @@ var docsSearchCmd = &cobra.Command{
 	Short: "Search the docs full text",
 	Long: `Search every documentation page.
 
-The first search of the day reads all the pages (up to 30 seconds); later ones
-use the cache. A page matches only if it contains ALL the keywords, ranked by
-how often they appear. Matching is case-insensitive and substring-based, so
-partial words and API field names both work.`,
+This covers every page in the site's sitemap, including pages that "plivo docs
+list" does not show. The first search of the day reads all of them (up to 30
+seconds); later ones use the cache. A page matches only if it contains ALL the
+keywords, ranked by how often they appear. Matching is case-insensitive and
+substring-based, so partial words and API field names both work.`,
 	Example: `  plivo docs search audio streaming
   plivo docs search bidirectional
   plivo docs search 10dlc brand registration -o json`,
@@ -52,9 +54,14 @@ partial words and API field names both work.`,
 
 var docsListCmd = &cobra.Command{
 	Use:   "list",
-	Short: "List every documentation page",
-	Args:  cobra.NoArgs,
-	RunE:  runDocsList,
+	Short: "List the pages in the docs index",
+	Long: `List the pages in the docs site's index (llms.txt): title and URL, plus a
+one-line summary with -o json.
+
+The index shows about a third of the site. "plivo docs search" reads every page,
+and "plivo docs show <path>" prints any page by its path.`,
+	Args: cobra.NoArgs,
+	RunE: runDocsList,
 }
 
 var docsShowCmd = &cobra.Command{
@@ -102,7 +109,11 @@ func docsDryRun(urls ...string) bool {
 
 func runDocsSearch(cmd *cobra.Command, args []string) error {
 	f := docsFetcher()
-	if docsDryRun(f.BaseIndex, f.BasePages+"<each page in the index>.md") {
+	reads := []string{f.BaseIndex}
+	if f.BaseSitemap != "" {
+		reads = append(reads, f.BaseSitemap)
+	}
+	if docsDryRun(append(reads, f.BasePages+"<each page in the index and the sitemap>.md")...) {
 		return nil
 	}
 	matches, err := f.Search(args, docsLimit, docsRefresh)

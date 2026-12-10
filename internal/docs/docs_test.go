@@ -22,6 +22,7 @@ var pageFixtures = map[string]string{
 	"voice/api/calls":           pageNote + "# Calls\n\nMake and manage calls.\n",
 	"messaging/overview":        pageNote + "# Messaging Overview\n\nSend SMS and MMS. WebSocket is not used here.\n",
 	"voice/concepts/off-index":  pageNote + "# Not In The Index\n\nA page the index does not list.\n",
+	"voice/concepts/map-only":   pageNote + "# Only In The Sitemap\n\nThe sitemap lists this page and the index does not: sitemaptoken.\n",
 	"voice/concepts/with-title": pageNote + "Text with no heading.\n",
 }
 
@@ -41,7 +42,27 @@ not-a-link line
 
 // newTestFetcher serves the index and pages, counts every request in hits and
 // answers 404 for each path in missing. A path written "500:<path>" answers 500.
+// It has no sitemap.
 func newTestFetcher(t *testing.T, hits *int32, missing ...string) *Fetcher {
+	t.Helper()
+	return newSite(t, hits, indexFixture, nil, missing...)
+}
+
+// sitemapFixture lists the page the index lacks twice (once with a trailing
+// slash), one the index has, the site root, and a page that does not exist.
+const sitemapFixture = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://plivo.com/docs</loc></url>
+  <url><loc>https://plivo.com/docs/voice/api/calls</loc><lastmod>2026-07-05T13:00:39.076Z</lastmod></url>
+  <url><loc>https://plivo.com/docs/voice/concepts/off-index</loc></url>
+  <url><loc>https://plivo.com/docs/voice/concepts/map-only/</loc></url>
+  <url><loc>https://plivo.com/docs/voice/concepts/map-only</loc></url>
+</urlset>
+`
+
+// newSite is newTestFetcher with its own index, and a sitemap: when sitemap is
+// not nil it answers /sitemap.xml and the Fetcher reads it.
+func newSite(t *testing.T, hits *int32, index string, sitemap http.HandlerFunc, missing ...string) *Fetcher {
 	t.Helper()
 	gone := map[string]bool{}
 	broken := map[string]bool{}
@@ -57,7 +78,11 @@ func newTestFetcher(t *testing.T, hits *int32, missing ...string) *Fetcher {
 			atomic.AddInt32(hits, 1)
 		}
 		if r.URL.Path == "/llms.txt" {
-			_, _ = w.Write([]byte(indexFixture))
+			_, _ = w.Write([]byte(index))
+			return
+		}
+		if r.URL.Path == "/sitemap.xml" && sitemap != nil {
+			sitemap(w, r)
 			return
 		}
 		rel := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/docs/"), ".md")
@@ -73,12 +98,16 @@ func newTestFetcher(t *testing.T, hits *int32, missing ...string) *Fetcher {
 		_, _ = w.Write([]byte(body))
 	}))
 	t.Cleanup(srv.Close)
-	return &Fetcher{
+	f := &Fetcher{
 		HTTP:      srv.Client(),
 		CacheDir:  t.TempDir(),
 		BaseIndex: srv.URL + "/llms.txt",
 		BasePages: srv.URL + "/docs/",
 	}
+	if sitemap != nil {
+		f.BaseSitemap = srv.URL + "/sitemap.xml"
+	}
+	return f
 }
 
 func TestIndex_parsesLinkLinesAndSummaries(t *testing.T) {
@@ -140,6 +169,81 @@ func TestPages_aPageThatIsGoneIsSkippedAndTheCorpusKept(t *testing.T) {
 }
 
 // A page that fails for another reason may pass next time: used, but not kept.
+// The index lists a third of the pages. The sitemap adds the rest, once each,
+// whatever its spelling of the URL, and the corpus is kept like any other.
+func TestPages_theSitemapAddsThePagesTheIndexLeavesOut(t *testing.T) {
+	var hits int32
+	f := newSite(t, &hits, indexFixture, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(sitemapFixture)) })
+	var progress strings.Builder
+	f.Progress = &progress
+
+	pages, err := f.Pages(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	titles := map[string]int{}
+	for _, p := range pages {
+		titles[p.Title]++
+	}
+	if len(pages) != 6 || titles["Only In The Sitemap"] != 1 || titles["Not In The Index"] != 1 || titles["Calls"] != 1 {
+		t.Errorf("want the 4 indexed pages, off-index and map-only once each; got %d pages: %v", len(pages), titles)
+	}
+	if !strings.Contains(progress.String(), "Reading 6 docs pages") {
+		t.Errorf("progress %q does not give the count of the index and the sitemap", progress.String())
+	}
+	got, err := f.Search([]string{"sitemaptoken"}, 10, false)
+	if err != nil || len(got) != 1 || got[0].Source != "https://plivo.com/docs/voice/concepts/map-only" {
+		t.Errorf("search for a word only a sitemap page holds: %+v, err %v", got, err)
+	}
+	first := atomic.LoadInt32(&hits)
+	if _, err := f.Pages(false); err != nil || atomic.LoadInt32(&hits) != first {
+		t.Errorf("a cached corpus made requests (%d then %d, err %v)", first, atomic.LoadInt32(&hits), err)
+	}
+}
+
+// A sitemap that cannot be read leaves the index's pages, said so, and that
+// corpus is not kept: the next search tries the sitemap again.
+func TestPages_aSitemapThatCannotBeReadIsNotKept(t *testing.T) {
+	var hits int32
+	f := newSite(t, &hits, indexFixture, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusInternalServerError) })
+	var warn strings.Builder
+	f.Warn = &warn
+
+	pages, err := f.Pages(false)
+	if err != nil || len(pages) != 4 {
+		t.Fatalf("pages %d, err %v; want the index's 4 and no error", len(pages), err)
+	}
+	if !strings.Contains(warn.String(), "sitemap could not be read") {
+		t.Errorf("warning %q does not mention the sitemap", warn.String())
+	}
+	first := atomic.LoadInt32(&hits)
+	if _, err := f.Pages(false); err != nil || atomic.LoadInt32(&hits) == first {
+		t.Errorf("the corpus without the sitemap was kept (requests %d then %d, err %v)", first, atomic.LoadInt32(&hits), err)
+	}
+}
+
+// A sitemap that answers 404 is gone, not down: the index's corpus is kept.
+func TestPages_aSitemapThatIsGoneIsKept(t *testing.T) {
+	var hits int32
+	f := newSite(t, &hits, indexFixture, http.NotFound)
+	if pages, err := f.Pages(false); err != nil || len(pages) != 4 {
+		t.Fatalf("pages %d, err %v; want the index's 4 and no error", len(pages), err)
+	}
+	first := atomic.LoadInt32(&hits)
+	if _, err := f.Pages(false); err != nil || atomic.LoadInt32(&hits) != first {
+		t.Errorf("the corpus was rebuilt (requests %d then %d, err %v)", first, atomic.LoadInt32(&hits), err)
+	}
+}
+
+// An index that lists nothing does not stop the sitemap's pages from being read.
+func TestPages_aSitemapAloneIsEnough(t *testing.T) {
+	f := newSite(t, nil, "# Plivo Documentation\n", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(sitemapFixture)) })
+	pages, err := f.Pages(false)
+	if err != nil || len(pages) != 3 { // calls, off-index and map-only
+		t.Fatalf("pages %d, err %v; want the sitemap's 3", len(pages), err)
+	}
+}
+
 func TestPages_aPageThatFailsIsSkippedAndTheCorpusNotKept(t *testing.T) {
 	var hits int32
 	f := newTestFetcher(t, &hits, "500:voice/api/calls")
