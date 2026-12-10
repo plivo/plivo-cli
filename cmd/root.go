@@ -3,6 +3,7 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"slices"
@@ -346,16 +347,33 @@ func dryRunWithoutLogin(err error) bool {
 	return dryRunFlag && profileFlag == "" && errors.As(err, &ce) && ce.Code == clierr.CodeAuthMissing
 }
 
+// noLoginTransport refuses every request. A --dry-run with no login previews
+// requests and sends none, but a few commands read first, even under --dry-run
+// (readThrough, voice streams forward): they must stop with AUTH_MISSING, not
+// send a request that carries a stand-in auth ID.
+type noLoginTransport struct{}
+
+func (noLoginTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, clierr.AuthMissing()
+}
+
+// isNoLoginClient reports whether c is the client of a --dry-run with no login.
+func isNoLoginClient(c *api.Client) bool {
+	_, ok := c.HTTP.Transport.(noLoginTransport)
+	return ok
+}
+
 // dryRunClient is the client of a --dry-run with no login: it holds no
 // credential and, like every dry-run client, sends nothing.
 func dryRunClient(base string) *api.Client {
 	if !quietFlag {
-		fmt.Fprintf(os.Stderr, "[dry-run] not logged in: %s stands in for your auth ID\n", dryRunAuthID)
+		fmt.Fprintf(os.Stderr, "[dry-run] not logged in: %s stands in for your auth ID; nothing is read from your account\n", dryRunAuthID)
 	}
 	c := api.New(dryRunAuthID, "", timeoutFlag)
 	c.BaseURL = base
 	c.AdminBaseURL = adminServer
 	c.DryRun = true
+	c.HTTP = &http.Client{Transport: noLoginTransport{}}
 	return c
 }
 

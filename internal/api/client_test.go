@@ -410,6 +410,26 @@ func TestDo_transportError(t *testing.T) {
 	}
 }
 
+// refusingTransport declines to send, as the client of a --dry-run with no login
+// does. Its error is an answer, not a network failure: no NETWORK_ERROR, no retry.
+type refusingTransport struct{ err error }
+
+func (r refusingTransport) RoundTrip(*http.Request) (*http.Response, error) { return nil, r.err }
+
+func TestDo_aTransportThatRefusesKeepsItsError(t *testing.T) {
+	c := New("YOUR_AUTH_ID", "", time.Second)
+	c.HTTP = &http.Client{Transport: refusingTransport{clierr.AuthMissing()}}
+
+	_, err := c.Do("GET", "http://127.0.0.1:1/x", nil, nil, nil)
+	if e, ok := err.(*clierr.Error); !ok || e.Code != clierr.CodeAuthMissing {
+		t.Errorf("Do: want AUTH_MISSING, got %#v", err)
+	}
+	_, err = c.DoMultipart("POST", "http://127.0.0.1:1/x", []byte("{}"), nil, nil)
+	if e, ok := err.(*clierr.Error); !ok || e.Code != clierr.CodeAuthMissing {
+		t.Errorf("DoMultipart: want AUTH_MISSING, got %#v", err)
+	}
+}
+
 func TestDo_marshalError_unmarshallableBody(t *testing.T) {
 	c := New("MAabc", "tok", time.Second)
 	c.BaseURL = "http://127.0.0.1:1"
