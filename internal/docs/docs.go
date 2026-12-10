@@ -334,13 +334,20 @@ func (f *Fetcher) buildCorpus(refresh bool) (corpus string, complete bool, err e
 	}
 	wg.Wait()
 
+	// A page that answers 404 is gone: skipped, and the corpus is still kept, or
+	// one dead link in the index would rebuild everything on every search. Any
+	// other failure (the network, a 5xx, a 429) may pass, so that corpus is not kept.
 	var sb strings.Builder
-	failed := 0
+	failed, gone := 0, 0
 	var lastErr error
 	for _, r := range results {
 		if r.err != nil {
 			failed++
 			lastErr = r.err
+			var se *statusError
+			if errors.As(r.err, &se) && se.Code == http.StatusNotFound {
+				gone++
+			}
 			continue
 		}
 		fmt.Fprintf(&sb, "# %s\nSource: %s\n%s\n\n", r.page.Title, r.page.Source, r.page.Body)
@@ -351,7 +358,7 @@ func (f *Fetcher) buildCorpus(refresh bool) (corpus string, complete bool, err e
 	if failed > 0 && f.Warn != nil {
 		fmt.Fprintf(f.Warn, "%d of %d docs pages could not be read, so search skips them (last: %v)\n", failed, len(jobs), lastErr)
 	}
-	return sb.String(), failed == 0, nil
+	return sb.String(), failed == gone, nil
 }
 
 // parsePages splits the corpus on its "# Title" / "Source: url" headers.

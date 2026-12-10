@@ -40,11 +40,16 @@ not-a-link line
 `
 
 // newTestFetcher serves the index and pages, counts every request in hits and
-// answers 404 for each path in missing.
+// answers 404 for each path in missing. A path written "500:<path>" answers 500.
 func newTestFetcher(t *testing.T, hits *int32, missing ...string) *Fetcher {
 	t.Helper()
 	gone := map[string]bool{}
+	broken := map[string]bool{}
 	for _, m := range missing {
+		if p, ok := strings.CutPrefix(m, "500:"); ok {
+			broken[p] = true
+			continue
+		}
 		gone[m] = true
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -56,6 +61,10 @@ func newTestFetcher(t *testing.T, hits *int32, missing ...string) *Fetcher {
 			return
 		}
 		rel := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/docs/"), ".md")
+		if broken[rel] {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
 		body, ok := pageFixtures[rel]
 		if !ok || gone[rel] || !strings.HasPrefix(r.URL.Path, "/docs/") {
 			http.NotFound(w, r)
@@ -109,8 +118,9 @@ func TestPages_buildsTheCorpusFromEachPage(t *testing.T) {
 	}
 }
 
-// One page that fails is skipped, said so, and not kept for a day.
-func TestPages_skipsAPageThatFails(t *testing.T) {
+// A page that answers 404 is gone: skipped, said so, and the corpus is still
+// kept, or one dead link in the index would rebuild everything on every search.
+func TestPages_aPageThatIsGoneIsSkippedAndTheCorpusKept(t *testing.T) {
 	var hits int32
 	f := newTestFetcher(t, &hits, "voice/api/calls")
 	var warn strings.Builder
@@ -124,8 +134,28 @@ func TestPages_skipsAPageThatFails(t *testing.T) {
 		t.Errorf("warning %q", warn.String())
 	}
 	first := atomic.LoadInt32(&hits)
+	if _, err := f.Pages(false); err != nil || atomic.LoadInt32(&hits) != first {
+		t.Errorf("the corpus was rebuilt (requests %d then %d, err %v)", first, atomic.LoadInt32(&hits), err)
+	}
+}
+
+// A page that fails for another reason may pass next time: used, but not kept.
+func TestPages_aPageThatFailsIsSkippedAndTheCorpusNotKept(t *testing.T) {
+	var hits int32
+	f := newTestFetcher(t, &hits, "500:voice/api/calls")
+	var warn strings.Builder
+	f.Warn = &warn
+
+	pages, err := f.Pages(false)
+	if err != nil || len(pages) != 3 {
+		t.Fatalf("pages %d, err %v; want 3 and no error", len(pages), err)
+	}
+	if !strings.Contains(warn.String(), "1 of 4 docs pages could not be read") || !strings.Contains(warn.String(), "500") {
+		t.Errorf("warning %q", warn.String())
+	}
+	first := atomic.LoadInt32(&hits)
 	if _, err := f.Pages(false); err != nil || atomic.LoadInt32(&hits) <= first {
-		t.Errorf("a partial corpus was served from the cache (hits %d then %d, err %v)", first, atomic.LoadInt32(&hits), err)
+		t.Errorf("a partial corpus was served from the cache (requests %d then %d, err %v)", first, atomic.LoadInt32(&hits), err)
 	}
 }
 
