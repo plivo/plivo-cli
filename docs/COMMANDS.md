@@ -1172,9 +1172,9 @@ Read the Plivo docs from the terminal
 
 Read the Plivo documentation without leaving the shell.
 
-Backed by the docs site's own machine-readable exports, so no credentials are
-needed. The full text is cached under ~/.plivo/cache for a day; pass --refresh
-to re-fetch.
+Backed by the docs site's own machine-readable files (llms.txt and each page's
+Markdown), so no credentials are needed. A search reads every page once and
+caches the text under ~/.plivo/cache for a day; pass --refresh to re-fetch.
 
 ```
 plivo docs
@@ -1211,9 +1211,10 @@ Search the docs full text
 
 Search every documentation page.
 
-A page matches only if it contains ALL the keywords, ranked by how often they
-appear. Matching is case-insensitive and substring-based, so partial words and
-API field names both work.
+The first search of the day reads all the pages (up to 30 seconds); later ones
+use the cache. A page matches only if it contains ALL the keywords, ranked by
+how often they appear. Matching is case-insensitive and substring-based, so
+partial words and API field names both work.
 
 ```
 plivo docs search <keywords...> [flags]
@@ -1241,8 +1242,9 @@ Print one documentation page
 
 Print a page's full text.
 
-The reference can be a URL, a path fragment such as voice/api/call, or a page
-title. The most specific match wins.
+The reference can be a URL, a path such as voice/api/calls, or a page title. A
+path or URL is read from the docs site directly; a title, or a path that is not
+a page, is looked up in the index and the most specific match wins.
 
 ```
 plivo docs show <path-or-title>
@@ -1251,7 +1253,7 @@ plivo docs show <path-or-title>
 Examples:
 
 ```
-  plivo docs show voice/api/call
+  plivo docs show voice/api/calls
   plivo docs show "Account API"
 ```
 

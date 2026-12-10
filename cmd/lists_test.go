@@ -671,7 +671,7 @@ func TestEmptyLists_renderAnEmptyArray(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 		t.Cleanup(srv.Close)
 		docsFetcherForTest = &docs.Fetcher{HTTP: srv.Client(), CacheDir: t.TempDir(),
-			BaseIndex: srv.URL + "/llms.txt", BaseFull: srv.URL + "/llms-full.txt"}
+			BaseIndex: srv.URL + "/llms.txt", BasePages: srv.URL + "/docs/"}
 		t.Cleanup(func() { docsFetcherForTest = nil })
 
 		err, stdout, _ := execCmd(t, "docs", "list", "-o", "json")

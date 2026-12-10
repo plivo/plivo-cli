@@ -473,6 +473,10 @@ func (c *Client) DoMultipart(method, fullURL string, dataJSON []byte, files map[
 // other request may have reached Plivo and been carried out before the
 // connection failed.
 func transportError(method, host string, err error) *clierr.Error {
+	var refused *clierr.Error
+	if errors.As(err, &refused) { // a transport that declines to send, such as a dry-run with no login
+		return refused
+	}
 	var ne net.Error
 	timedOut := errors.As(err, &ne) && ne.Timeout()
 	if ue, ok := err.(*url.Error); ok {

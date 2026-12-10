@@ -1,18 +1,20 @@
 // Package docs reads the Plivo documentation from the docs site's own
-// machine-readable exports, so `plivo docs` needs no API credentials and no
+// machine-readable files, so `plivo docs` needs no API credentials and no
 // server-side search.
 //
-// Two sources, both public:
+// Two sources, both public, both under https://plivo.com/docs/:
 //
-//	llms.txt       ~18KB  section headings + one line per page (the index)
-//	llms-full.txt  ~4MB   every page's full text, as "# Title" / "Source: url"
+//	llms.txt        ~20KB  one line per page: title, URL, one-line summary (the index)
+//	<page URL>.md   ~13KB  one page's text as Markdown (every indexed page has one)
 //
-// The full export is cached under ~/.plivo/cache so a search does not pull 4MB
-// every time.
+// The site no longer publishes one file with every page (llms-full.txt), so a
+// search reads each indexed page once and keeps the result in ~/.plivo/cache for
+// a day; `show` reads just the one page it is asked for.
 package docs
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -20,12 +22,18 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
 const (
-	indexURL = "https://docs.plivo.com/docs/llms.txt"
-	fullURL  = "https://docs.plivo.com/docs/llms-full.txt"
+	// docsRoot is where every page lives and the form of every Source URL.
+	docsRoot = "https://plivo.com/docs/"
+	indexURL = docsRoot + "llms.txt"
+
+	// corpusName is the cached text of every page, in the "# Title" / "Source:
+	// url" layout parsePages reads.
+	corpusName = "docs-corpus.txt"
 
 	// The docs change far slower than a day, and a stale hit is harmless: the
 	// Source URL is always printed so the reader can see the live page.
@@ -33,13 +41,17 @@ const (
 
 	// Refuse an implausibly large body rather than filling the disk.
 	maxDownload = 64 << 20
+
+	// Pages read at once when a search builds the corpus.
+	fetchWorkers = 8
 )
 
-// Page is one documentation page from the full export.
+// Page is one documentation page.
 type Page struct {
-	Title  string `json:"title"`
-	Source string `json:"source"`
-	Body   string `json:"body,omitempty"`
+	Title   string `json:"title"`
+	Source  string `json:"source"`
+	Summary string `json:"summary,omitempty"`
+	Body    string `json:"body,omitempty"`
 }
 
 // Match is a search hit: the page plus the line that matched.
@@ -50,15 +62,19 @@ type Match struct {
 	Snippet string `json:"snippet"`
 }
 
-// Fetcher retrieves and caches the docs exports.
+// Fetcher retrieves and caches the docs.
 type Fetcher struct {
 	HTTP     *http.Client
 	CacheDir string
-	// BaseIndex and BaseFull are overridable for tests.
+	// BaseIndex is the index's URL and BasePages the URL every page path is
+	// added to (it ends in a slash). Both are overridable for tests.
 	BaseIndex string
-	BaseFull  string
-	// Warn, when set, is told that a fetch failed and the cache was shown.
+	BasePages string
+	// Warn, when set, is told that a fetch failed and the cache was shown, or
+	// that some pages could not be read.
 	Warn io.Writer
+	// Progress, when set, is told that a search is reading every page.
+	Progress io.Writer
 }
 
 // New returns a Fetcher writing to ~/.plivo/cache.
@@ -71,8 +87,9 @@ func New() *Fetcher {
 		HTTP:      &http.Client{Timeout: 60 * time.Second},
 		CacheDir:  dir,
 		BaseIndex: indexURL,
-		BaseFull:  fullURL,
+		BasePages: docsRoot,
 		Warn:      os.Stderr,
+		Progress:  os.Stderr,
 	}
 }
 
@@ -83,54 +100,100 @@ func (f *Fetcher) cachePath(name string) string {
 	return filepath.Join(f.CacheDir, name)
 }
 
-// fetch returns the document body, from cache when it is fresh.
-func (f *Fetcher) fetch(url, cacheName string, refresh bool) (string, error) {
-	path := f.cachePath(cacheName)
-	if !refresh && path != "" {
-		if st, err := os.Stat(path); err == nil && time.Since(st.ModTime()) < cacheTTL {
-			if b, err := os.ReadFile(path); err == nil {
-				return string(b), nil
-			}
-		}
-	}
+// statusError is a reply other than 200.
+type statusError struct {
+	URL  string
+	Code int
+}
 
+func (e *statusError) Error() string { return fmt.Sprintf("fetching %s: HTTP %d", e.URL, e.Code) }
+
+// get downloads url.
+func (f *Fetcher) get(url string) ([]byte, error) {
 	resp, err := f.HTTP.Get(url)
 	if err != nil {
-		// A stale cache beats no docs at all when the network is down, said
-		// so that a --refresh that got nothing new does not pass for one.
-		if st, serr := os.Stat(path); path != "" && serr == nil {
-			if b, rerr := os.ReadFile(path); rerr == nil {
-				if f.Warn != nil {
-					fmt.Fprintf(f.Warn, "refresh failed (%v); showing the copy cached %s\n", err, st.ModTime().Format(time.DateTime))
-				}
-				return string(b), nil
-			}
-		}
-		return "", fmt.Errorf("fetching %s: %w", url, err)
+		return nil, fmt.Errorf("fetching %s: %w", url, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("fetching %s: HTTP %d", url, resp.StatusCode)
+		return nil, &statusError{URL: url, Code: resp.StatusCode}
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxDownload))
 	if err != nil {
-		return "", fmt.Errorf("reading %s: %w", url, err)
+		return nil, fmt.Errorf("reading %s: %w", url, err)
 	}
+	return b, nil
+}
 
-	if path != "" {
-		if err := os.MkdirAll(filepath.Dir(path), 0o700); err == nil {
-			// Write via a temp file so a killed download cannot leave a
-			// truncated cache that later reads treat as complete.
-			tmp := path + ".tmp"
-			if werr := os.WriteFile(tmp, b, 0o600); werr == nil {
-				_ = os.Rename(tmp, path)
-			}
+// fresh reports whether the cache file at path is younger than the TTL.
+func fresh(path string) bool {
+	if path == "" {
+		return false
+	}
+	st, err := os.Stat(path)
+	return err == nil && time.Since(st.ModTime()) < cacheTTL
+}
+
+// stale returns the cache file at path when cause is a failure a cached copy
+// may stand in for: the network is down or the server answered 5xx. A 404 is
+// the page being gone, so it is not one. It says so, so that a --refresh that
+// got nothing new does not pass for one.
+func (f *Fetcher) stale(path string, cause error) (string, bool) {
+	var se *statusError
+	if path == "" || (errors.As(cause, &se) && se.Code < 500) {
+		return "", false
+	}
+	st, err := os.Stat(path)
+	if err != nil {
+		return "", false
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", false
+	}
+	if f.Warn != nil {
+		fmt.Fprintf(f.Warn, "refresh failed (%v); showing the copy cached %s\n", cause, st.ModTime().Format(time.DateTime))
+	}
+	return string(b), true
+}
+
+// store writes the cache file at path.
+func store(path string, b []byte) {
+	if path == "" {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return
+	}
+	// Write via a temp file so a killed download cannot leave a truncated cache
+	// that later reads treat as complete.
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err == nil {
+		_ = os.Rename(tmp, path)
+	}
+}
+
+// fetch returns the document body, from cache when it is fresh.
+func (f *Fetcher) fetch(url, cacheName string, refresh bool) (string, error) {
+	path := f.cachePath(cacheName)
+	if !refresh && fresh(path) {
+		if b, err := os.ReadFile(path); err == nil {
+			return string(b), nil
 		}
 	}
+	b, err := f.get(url)
+	if err != nil {
+		if s, ok := f.stale(path, err); ok {
+			return s, nil
+		}
+		return "", err
+	}
+	store(path, b)
 	return string(b), nil
 }
 
-var indexLine = regexp.MustCompile(`^- \[([^\]]+)\]\((https?://[^)]+)\)`)
+// indexLine is "- [Title](url): summary"; the summary is optional.
+var indexLine = regexp.MustCompile(`^- \[([^\]]+)\]\((https?://[^)]+)\)(?:: (.*))?`)
 
 // Index returns every page listed in llms.txt, in document order.
 func (f *Fetcher) Index(refresh bool) ([]Page, error) {
@@ -141,22 +204,164 @@ func (f *Fetcher) Index(refresh bool) ([]Page, error) {
 	var out []Page
 	for _, line := range strings.Split(body, "\n") {
 		if m := indexLine.FindStringSubmatch(line); m != nil {
-			out = append(out, Page{Title: m[1], Source: m[2]})
+			out = append(out, Page{Title: m[1], Source: m[2], Summary: strings.TrimSpace(m[3])})
 		}
 	}
 	return out, nil
 }
 
-// Pages returns every page from the full export, bodies included.
-func (f *Fetcher) Pages(refresh bool) ([]Page, error) {
-	body, err := f.fetch(f.BaseFull, "llms-full.txt", refresh)
+// pathRef is a page path as the docs write it: "voice/api/calls".
+var pathRef = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`)
+
+// Other spellings of the same pages that people paste.
+var docsHosts = []string{"https://docs.plivo.com/docs/", "https://www.plivo.com/docs/", docsRoot}
+
+// pagePath turns a URL or path into a page path under the docs root
+// ("voice/api/calls"), or "" when ref is a title or anything else.
+func pagePath(ref string) string {
+	s := strings.TrimSpace(ref)
+	for _, h := range docsHosts {
+		if rest, ok := strings.CutPrefix(s, h); ok {
+			s = rest
+			break
+		}
+	}
+	s, _, _ = strings.Cut(s, "#")
+	s, _, _ = strings.Cut(s, "?")
+	s = strings.TrimSuffix(strings.Trim(s, "/"), ".md")
+	if !pathRef.MatchString(s) || strings.Contains(s, "..") {
+		return ""
+	}
+	return s
+}
+
+// dropNote drops the quote block every page's Markdown opens with (a pointer to
+// the index), so that a search for "documentation" is not a hit on every page.
+func dropNote(md string) string {
+	lines := strings.Split(md, "\n")
+	i := 0
+	for i < len(lines) && (strings.HasPrefix(lines[i], ">") || strings.TrimSpace(lines[i]) == "") {
+		i++
+	}
+	return strings.Join(lines[i:], "\n")
+}
+
+// splitPage returns a page's title (its first "# " heading, else fallback) and
+// the text after it.
+func splitPage(md, fallback string) (title, body string) {
+	md = dropNote(md)
+	first, rest, _ := strings.Cut(md, "\n")
+	if t, ok := strings.CutPrefix(first, "# "); ok {
+		return strings.TrimSpace(t), strings.TrimSpace(rest)
+	}
+	return fallback, strings.TrimSpace(md)
+}
+
+// page reads one page's Markdown from the docs site.
+func (f *Fetcher) page(rel, fallbackTitle string) (*Page, error) {
+	b, err := f.get(f.BasePages + rel + ".md")
 	if err != nil {
 		return nil, err
+	}
+	if fallbackTitle == "" {
+		fallbackTitle = rel
+	}
+	title, body := splitPage(string(b), fallbackTitle)
+	return &Page{Title: title, Source: docsRoot + rel, Body: body}, nil
+}
+
+// Pages returns every page, bodies included. The text of every page is cached
+// as one file for a day; building it reads each page in the index once.
+func (f *Fetcher) Pages(refresh bool) ([]Page, error) {
+	path := f.cachePath(corpusName)
+	if !refresh && fresh(path) {
+		if b, err := os.ReadFile(path); err == nil {
+			return parsePages(string(b)), nil
+		}
+	}
+	body, complete, err := f.buildCorpus(refresh)
+	if err != nil {
+		if s, ok := f.stale(path, err); ok {
+			return parsePages(s), nil
+		}
+		return nil, err
+	}
+	if complete { // a partial corpus is not kept for a day: the next search retries
+		store(path, []byte(body))
 	}
 	return parsePages(body), nil
 }
 
-// parsePages splits the full export on its "# Title" / "Source: url" headers.
+// buildCorpus reads every indexed page, eight at a time, and joins them in the
+// layout parsePages reads. complete is false when some page could not be read.
+func (f *Fetcher) buildCorpus(refresh bool) (corpus string, complete bool, err error) {
+	index, err := f.Index(refresh)
+	if err != nil {
+		return "", false, err
+	}
+	type job struct{ rel, title string }
+	var jobs []job
+	seen := map[string]bool{}
+	for _, p := range index {
+		if rel := pagePath(p.Source); rel != "" && !seen[rel] {
+			seen[rel] = true
+			jobs = append(jobs, job{rel, p.Title})
+		}
+	}
+	if len(jobs) == 0 {
+		return "", false, fmt.Errorf("the docs index at %s lists no pages", f.BaseIndex)
+	}
+	if f.Progress != nil {
+		fmt.Fprintf(f.Progress, "Reading %d docs pages (the first search of the day, up to 30 s)...\n", len(jobs))
+	}
+
+	type result struct {
+		page *Page
+		err  error
+	}
+	results := make([]result, len(jobs))
+	sem := make(chan struct{}, fetchWorkers)
+	var wg sync.WaitGroup
+	for i, j := range jobs {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+			p, err := f.page(j.rel, j.title)
+			results[i] = result{p, err}
+		}()
+	}
+	wg.Wait()
+
+	// A page that answers 404 is gone: skipped, and the corpus is still kept, or
+	// one dead link in the index would rebuild everything on every search. Any
+	// other failure (the network, a 5xx, a 429) may pass, so that corpus is not kept.
+	var sb strings.Builder
+	failed, gone := 0, 0
+	var lastErr error
+	for _, r := range results {
+		if r.err != nil {
+			failed++
+			lastErr = r.err
+			var se *statusError
+			if errors.As(r.err, &se) && se.Code == http.StatusNotFound {
+				gone++
+			}
+			continue
+		}
+		fmt.Fprintf(&sb, "# %s\nSource: %s\n%s\n\n", r.page.Title, r.page.Source, r.page.Body)
+	}
+	if failed == len(jobs) {
+		return "", false, fmt.Errorf("none of the %d docs pages could be read: %w", len(jobs), lastErr)
+	}
+	if failed > 0 && f.Warn != nil {
+		fmt.Fprintf(f.Warn, "%d of %d docs pages could not be read, so search skips them (last: %v)\n", failed, len(jobs), lastErr)
+	}
+	return sb.String(), failed == gone, nil
+}
+
+// parsePages splits the corpus on its "# Title" / "Source: url" headers.
 func parsePages(body string) []Page {
 	var out []Page
 	var cur *Page
@@ -284,29 +489,52 @@ func firstHit(body, needle string) (int, string) {
 }
 
 // Get returns the page whose Source URL or title best matches ref. ref may be a
-// full URL, a path fragment such as "voice/api/call", or a title.
+// full URL, a path such as "voice/api/calls", or a title. A path is read from
+// the docs site directly, which reaches pages the index does not list; a title,
+// or a path that is not a page, is looked up in the index. It reads one page
+// and never builds the corpus.
 func (f *Fetcher) Get(ref string, refresh bool) (*Page, error) {
-	pages, err := f.Pages(refresh)
+	if rel := pagePath(ref); rel != "" {
+		p, err := f.page(rel, "")
+		if err == nil {
+			return p, nil
+		}
+		var se *statusError
+		if !errors.As(err, &se) || se.Code != http.StatusNotFound {
+			return nil, err
+		}
+	}
+	index, err := f.Index(refresh)
 	if err != nil {
 		return nil, err
 	}
-	needle := strings.ToLower(strings.Trim(ref, "/"))
-	// Exact source or title first, then a path-fragment match, so a specific
-	// ref never loses to a longer page that merely contains it.
-	for _, p := range pages {
-		if strings.ToLower(p.Source) == needle || strings.ToLower(p.Title) == needle {
-			return &p, nil
-		}
-	}
-	for _, p := range pages {
-		if strings.Contains(strings.ToLower(p.Source), needle) {
-			return &p, nil
-		}
-	}
-	for _, p := range pages {
-		if strings.Contains(strings.ToLower(p.Title), needle) {
-			return &p, nil
+	if m, ok := matchIndex(index, ref); ok {
+		if rel := pagePath(m.Source); rel != "" {
+			return f.page(rel, m.Title)
 		}
 	}
 	return nil, fmt.Errorf("no doc matching %q — try `plivo docs search %s`", ref, ref)
+}
+
+// matchIndex finds the index entry for ref. Exact source or title first, then a
+// path-fragment match, so a specific ref never loses to a longer page that
+// merely contains it.
+func matchIndex(index []Page, ref string) (Page, bool) {
+	needle := strings.ToLower(strings.Trim(ref, "/"))
+	for _, p := range index {
+		if strings.ToLower(p.Source) == needle || strings.ToLower(p.Title) == needle {
+			return p, true
+		}
+	}
+	for _, p := range index {
+		if strings.Contains(strings.ToLower(p.Source), needle) {
+			return p, true
+		}
+	}
+	for _, p := range index {
+		if strings.Contains(strings.ToLower(p.Title), needle) {
+			return p, true
+		}
+	}
+	return Page{}, false
 }

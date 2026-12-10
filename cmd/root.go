@@ -3,6 +3,7 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"slices"
@@ -300,6 +301,9 @@ func getClient() (*api.Client, string, error) {
 	}
 	p, name, err := config.Resolve(profileFlag)
 	if err != nil {
+		if dryRunWithoutLogin(err) {
+			return dryRunClient(base), "dry-run", nil
+		}
 		return nil, "", err
 	}
 	credSource = name
@@ -328,6 +332,49 @@ func getClient() (*api.Client, string, error) {
 		}
 	}
 	return c, name, nil
+}
+
+// dryRunAuthID stands in for the auth ID in a --dry-run preview when nobody is
+// logged in. A preview sends nothing, so it needs no credential. A plain word,
+// not <auth_id>, so the URL path is not percent-encoded.
+const dryRunAuthID = "YOUR_AUTH_ID"
+
+// dryRunWithoutLogin reports whether err is "no login" on a --dry-run that names
+// no profile, so the preview can go on with a placeholder. A named profile that
+// does not exist, and a sign-in that has run out, still fail.
+func dryRunWithoutLogin(err error) bool {
+	var ce *clierr.Error
+	return dryRunFlag && profileFlag == "" && errors.As(err, &ce) && ce.Code == clierr.CodeAuthMissing
+}
+
+// noLoginTransport refuses every request. A --dry-run with no login previews
+// requests and sends none, but a few commands read first, even under --dry-run
+// (readThrough, voice streams forward): they must stop with AUTH_MISSING, not
+// send a request that carries a stand-in auth ID.
+type noLoginTransport struct{}
+
+func (noLoginTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, clierr.AuthMissing()
+}
+
+// isNoLoginClient reports whether c is the client of a --dry-run with no login.
+func isNoLoginClient(c *api.Client) bool {
+	_, ok := c.HTTP.Transport.(noLoginTransport)
+	return ok
+}
+
+// dryRunClient is the client of a --dry-run with no login: it holds no
+// credential and, like every dry-run client, sends nothing.
+func dryRunClient(base string) *api.Client {
+	if !quietFlag {
+		fmt.Fprintf(os.Stderr, "[dry-run] not logged in: %s stands in for your auth ID; nothing is read from your account\n", dryRunAuthID)
+	}
+	c := api.New(dryRunAuthID, "", timeoutFlag)
+	c.BaseURL = base
+	c.AdminBaseURL = adminServer
+	c.DryRun = true
+	c.HTTP = &http.Client{Transport: noLoginTransport{}}
+	return c
 }
 
 // apiBaseURL is api.DefaultBaseURL, or PLIVO_API_URL when set, to point the CLI
