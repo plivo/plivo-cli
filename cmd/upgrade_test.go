@@ -40,7 +40,7 @@ func TestDryRun_previewsActionsOutsideTheAPI(t *testing.T) {
 	opened := fakeBrowser(t, nil)
 	releaseAPIBase, isTerminal = srv.URL, func(int) bool { return true }
 	docsFetcherForTest = &docs.Fetcher{HTTP: srv.Client(), CacheDir: filepath.Join(home, ".plivo", "cache"),
-		BaseIndex: srv.URL + "/llms.txt", BaseFull: srv.URL + "/llms-full.txt"}
+		BaseIndex: srv.URL + "/llms.txt", BasePages: srv.URL + "/docs/"}
 	t.Cleanup(func() { releaseAPIBase, isTerminal, docsFetcherForTest, dryRunFlag = "", term.IsTerminal, nil, false })
 
 	for _, args := range [][]string{{"login"}, {"upgrade"}, {"docs", "list"}, {"docs", "search", "sms"}, {"docs", "show", "sms"},

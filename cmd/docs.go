@@ -10,7 +10,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// `plivo docs` reads the docs site's own llms.txt / llms-full.txt exports, so it
+// `plivo docs` reads the docs site's own llms.txt and per-page Markdown, so it
 // needs no credentials and no server-side search. Deliberately does not call
 // getClient — asking someone to log in to read public docs would be absurd, and
 // it means this works in a fresh container or CI job.
@@ -27,9 +27,9 @@ var docsCmd = &cobra.Command{
 	Short: "Read the Plivo docs from the terminal",
 	Long: `Read the Plivo documentation without leaving the shell.
 
-Backed by the docs site's own machine-readable exports, so no credentials are
-needed. The full text is cached under ~/.plivo/cache for a day; pass --refresh
-to re-fetch.`,
+Backed by the docs site's own machine-readable files (llms.txt and each page's
+Markdown), so no credentials are needed. A search reads every page once and
+caches the text under ~/.plivo/cache for a day; pass --refresh to re-fetch.`,
 	Args: cobra.NoArgs,
 	RunE: groupRunE,
 }
@@ -39,9 +39,10 @@ var docsSearchCmd = &cobra.Command{
 	Short: "Search the docs full text",
 	Long: `Search every documentation page.
 
-A page matches only if it contains ALL the keywords, ranked by how often they
-appear. Matching is case-insensitive and substring-based, so partial words and
-API field names both work.`,
+The first search of the day reads all the pages (about 15 seconds); later ones
+use the cache. A page matches only if it contains ALL the keywords, ranked by
+how often they appear. Matching is case-insensitive and substring-based, so
+partial words and API field names both work.`,
 	Example: `  plivo docs search audio streaming
   plivo docs search bidirectional
   plivo docs search 10dlc brand registration -o json`,
@@ -61,9 +62,10 @@ var docsShowCmd = &cobra.Command{
 	Short: "Print one documentation page",
 	Long: `Print a page's full text.
 
-The reference can be a URL, a path fragment such as voice/api/call, or a page
-title. The most specific match wins.`,
-	Example: `  plivo docs show voice/api/call
+The reference can be a URL, a path such as voice/api/calls, or a page title. A
+path or URL is read from the docs site directly; a title, or a path that is not
+a page, is looked up in the index and the most specific match wins.`,
+	Example: `  plivo docs show voice/api/calls
   plivo docs show "Account API"`,
 	Args: cobra.ExactArgs(1),
 	RunE: runDocsShow,
@@ -82,25 +84,28 @@ func docsFetcher() *docs.Fetcher {
 	}
 	f := docs.New()
 	if quietFlag {
-		f.Warn = nil
+		f.Warn, f.Progress = nil, nil
 	}
 	return f
 }
 
-// docsDryRun reports whether --dry-run is set, after printing the export the
-// command would read: it fetches nothing and leaves the cache alone.
-func docsDryRun(url string) bool {
+// docsDryRun reports whether --dry-run is set, after printing what the command
+// would read: it fetches nothing and leaves the cache alone.
+func docsDryRun(urls ...string) bool {
 	if dryRunFlag {
-		fmt.Fprintf(os.Stderr, "[dry-run] GET %s\n", url)
+		for _, u := range urls {
+			fmt.Fprintf(os.Stderr, "[dry-run] GET %s\n", u)
+		}
 	}
 	return dryRunFlag
 }
 
 func runDocsSearch(cmd *cobra.Command, args []string) error {
-	if docsDryRun(docsFetcher().BaseFull) {
+	f := docsFetcher()
+	if docsDryRun(f.BaseIndex, f.BasePages+"<each page in the index>.md") {
 		return nil
 	}
-	matches, err := docsFetcher().Search(args, docsLimit, docsRefresh)
+	matches, err := f.Search(args, docsLimit, docsRefresh)
 	if err != nil {
 		return err
 	}
@@ -143,7 +148,7 @@ func runDocsList(cmd *cobra.Command, args []string) error {
 }
 
 func runDocsShow(cmd *cobra.Command, args []string) error {
-	if docsDryRun(docsFetcher().BaseFull) {
+	if docsDryRun(docsFetcher().BasePages + "<page>.md") {
 		return nil
 	}
 	page, err := docsFetcher().Get(args[0], docsRefresh)

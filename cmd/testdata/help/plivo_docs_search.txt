@@ -1,8 +1,9 @@
 Search every documentation page.
 
-A page matches only if it contains ALL the keywords, ranked by how often they
-appear. Matching is case-insensitive and substring-based, so partial words and
-API field names both work.
+The first search of the day reads all the pages (about 15 seconds); later ones
+use the cache. A page matches only if it contains ALL the keywords, ranked by
+how often they appear. Matching is case-insensitive and substring-based, so
+partial words and API field names both work.
 
 Usage:
   plivo docs search <keywords...> [flags]

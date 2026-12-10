@@ -1,8 +1,8 @@
 Read the Plivo documentation without leaving the shell.
 
-Backed by the docs site's own machine-readable exports, so no credentials are
-needed. The full text is cached under ~/.plivo/cache for a day; pass --refresh
-to re-fetch.
+Backed by the docs site's own machine-readable files (llms.txt and each page's
+Markdown), so no credentials are needed. A search reads every page once and
+caches the text under ~/.plivo/cache for a day; pass --refresh to re-fetch.
 
 Usage:
   plivo docs [flags]
