@@ -5,6 +5,56 @@ All notable changes to the Plivo CLI are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.1] - 2026-12-10
+
+### Added
+
+- The `plivo-voice-agent` skill has the echo test back: a small test agent that
+  repeats what the caller says, with no AI and no keys, so the number, the
+  app, the temporary link and the audio path can be checked before a real
+  agent exists (`references/echo-test.md`, and an Agent question that offers
+  it). `plivo skill install voice-agent` installs the new file.
+- The same skill asks which voice speaks an agent's replies, Plivo TTS
+  (recommended) or the agent's own voice, when the user raises it or builds
+  from Pipecat's example. Plivo TTS goes to the `plivo-tts` skill and Pipecat's
+  `PlivoTTSService` (Pipecat 1.18.0 or later).
+
+### Changed
+
+- `--dry-run` works without a login. With no login, or a 30-day sign-in that
+  has run out, it prints the request with `YOUR_AUTH_ID` in place of your auth
+  ID and sends nothing; it used to exit 2 (`AUTH_MISSING` or `AUTH_EXPIRED`).
+  A few commands read before they preview: `numbers update --trunk-id` previews
+  without its trunk check, and `sip ip-acl delete` and `voice streams forward`
+  stop with `AUTH_MISSING` or `AUTH_EXPIRED`, with no request sent. A real call,
+  a `--profile` that does not exist and a sign-in server the CLI will not send
+  to fail as before.
+- `plivo docs search` reads every page of the docs site, 375 today (the index,
+  `llms.txt`, lists 119). The first search of the day takes up to 30 seconds;
+  the text is cached for 24 hours. `plivo docs list` still lists the index, says
+  so in its help, and its `-o json` rows gain `summary`.
+- `plivo login` explains the one refusal a person can act on: an approval is
+  tied to the network of the browser that gave it, so a URL pasted on a machine
+  on another network is refused, and that attempt is used up. The login help,
+  the README and the `plivo-cli` skill no longer say pasting the URL works for
+  SSH, WSL, containers and VMs in general: it works when the browser and the
+  machine reach the internet the same way. A CI runner, or a server on another
+  network than your browser, cannot sign in yet.
+- The `plivo-tts` and `plivo-cli` skills point at `plivo-voice-agent` instead of
+  `plivo-audio-streaming` and `plivo-sip-trunking`. `plivo-voice-agent` says to
+  read `https://plivo.com/docs/<path>.md` when `plivo docs` fails, instead of
+  running it again.
+
+### Fixed
+
+- `plivo docs search` and `plivo docs show` failed with HTTP 404: the docs moved
+  to `plivo.com/docs` and `llms-full.txt` is gone. They now read the site's
+  `llms.txt`, its sitemap and each page's Markdown. `docs show` reads one page
+  from a path or a URL (a `docs.plivo.com` URL still works) and finds a title
+  through the index. A page that answers 404 is skipped without making every
+  later search rebuild the cache, and the cached copy stands in for a 5xx as
+  well as for a network error.
+
 ## [1.5.0] - 2026-12-07
 
 ### Added
