@@ -38,10 +38,11 @@ Browser can't reach this terminal:
   browser opens after you approve may fail to load. Copy the full URL from
   its address bar and paste it into the terminal; the CLI accepts only
   this login's URL. Plivo ties an approval to the network of the browser that
-  gave it, so this works only when the browser and this machine are on the
-  same network: a container, WSL or VM on your computer, or a computer on your
-  own network. A server on another network refuses it, and that attempt is
-  used up: run `plivo login` again.
+  gave it, so this works when the browser and this machine reach the internet
+  the same way: a container, WSL or VM on your computer, or a computer on your
+  own network. A server on another network, or a VPN or proxy that only one of
+  them uses, is refused, and that attempt is used up: run `plivo login`
+  again.
 
 Headless / CI use:
   Not supported. A CI runner has no browser to approve with, and a server on

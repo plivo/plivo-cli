@@ -208,13 +208,13 @@ var shippedFileDigests = map[string]map[string][]string{
 		"SKILL.md": {
 			"021e66de1f5247c419e78e3f32fff8ba2a2fd08647c7156747f5e04a121de97d",
 			"667fd54f080b945861fc36c53f88a42299be819fc9a09b9c25f95e057ee1816f",
-			"d8ae974292ee51c5caea57497d44279651f72ab136186cad7bc0c267ce849a21",
+			"701885767592828858b44cb4acdabea892bebbfc5ac0862541e79171eb7df92c",
 		},
 		"references/debugging.md": {
 			"e74600349d19693d689952c6a96f917f96e5276408702d4d7a1d357962497fc8",
 		},
 		"references/echo-test.md": {
-			"4c007be0cb3ab676a093f77d27ede4925156cd66191a1e24e03e45a421fb3c69",
+			"34f790fb323c4583e6528866f842694f9513523ee63cdf599efdc8c2a96df199",
 		},
 		"references/external-numbers.md": {
 			"743e080caac2901116476bee930a86a72bd044976565b8f3b5a63fed88fce40e",

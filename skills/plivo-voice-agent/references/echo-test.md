@@ -71,7 +71,7 @@ The first prints a `<Stream>` with a `wss://` address built from the host it was
 The same steps as an own agent in `streaming.md`, with these values:
 
 - **The temporary link** on port 8765. Answer path `/answer`, method POST, WebSocket `wss://<tunnel>/ws`.
-- **Check through the link:** `curl -s -X POST https://<tunnel>/answer` returns a `<Stream>` pointing at `wss://<tunnel>/ws`, and `plivo voice streams simulate --answer-url https://<tunnel>/answer --answer-method POST -o json` passes with `frames_read_back` above 0. Do not ask the Readiness question: the echo agent has no AI services to bill.
+- **Check through the link:** `curl -s -X POST https://<tunnel>/answer` returns a `<Stream>` pointing at `wss://<tunnel>/ws`, and `plivo voice streams simulate --answer-url https://<tunnel>/answer --answer-method POST -o json` passes with `frames_read_back` above 0 (a warning that no `statusCallbackUrl` is set is expected). Do not ask the Readiness question: the echo agent has no AI services to bill.
 - **The app:** `audio-stream-echo-<n>` ("The app"), then "Link the number" (incoming). Outgoing only: no app; `calls make` takes `--answer-url https://<tunnel>/answer --answer-method POST`.
 - India: the line in "Feedback" (`streaming.md`) applies: an Indian number's calls stay in India, so run the echo agent in India.
 

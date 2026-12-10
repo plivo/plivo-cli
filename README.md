@@ -84,7 +84,7 @@ plivo voice calls list --query 'data.objects[].call_uuid'
 
 Exit codes: 0 ok; 1 bad input, or Plivo refused the request; 2 not signed in, or credentials rejected; 3 network or Plivo-side error; 4 rate limited; 5 missing `--yes`; 6 CLI too old (run `plivo upgrade`).
 
-There is no API-key or environment-variable sign-in, so a CI job or server needs `plivo login` on that machine, repeated every 30 days, with the approving browser on the same network as that machine. An unattended runner, or a server on another network, cannot sign in yet. Set `PLIVO_NO_UPDATE_CHECK=1` and `PLIVO_FEEDBACK_PROMPT=0` to keep the update hint and the feedback prompt out of your logs. Runnable scripts are in [`examples/`](examples/).
+There is no API-key or environment-variable sign-in, so a CI job or server needs `plivo login` on that machine, repeated every 30 days, with the approving browser on the same network as that machine (no VPN or proxy on only one of them). An unattended runner, or a server on another network, cannot sign in yet. Set `PLIVO_NO_UPDATE_CHECK=1` and `PLIVO_FEEDBACK_PROMPT=0` to keep the update hint and the feedback prompt out of your logs. Runnable scripts are in [`examples/`](examples/).
 
 ## Using an AI coding agent?
 

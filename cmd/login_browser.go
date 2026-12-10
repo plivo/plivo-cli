@@ -136,7 +136,7 @@ func explainRedeemRefusal(e *clierr.Error) *clierr.Error {
 		return e
 	}
 	e.Message = "the login was approved from a different network than this machine's"
-	e.Hint = "Plivo ties an approval to the network of the browser that gave it, and this attempt used it up. Run `plivo login` again on a machine whose browser is on the same network. A server or CI runner on another network cannot sign in yet."
+	e.Hint = "Plivo ties an approval to the network of the browser that gave it, and this attempt used it up. Run `plivo login` again on a machine whose browser is on the same network, with no VPN or proxy on only one of them. A server or CI runner on another network cannot sign in yet."
 	e.Context = nil
 	return e
 }
