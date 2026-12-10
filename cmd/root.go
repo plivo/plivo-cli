@@ -300,6 +300,9 @@ func getClient() (*api.Client, string, error) {
 	}
 	p, name, err := config.Resolve(profileFlag)
 	if err != nil {
+		if dryRunWithoutLogin(err) {
+			return dryRunClient(base), "dry-run", nil
+		}
 		return nil, "", err
 	}
 	credSource = name
@@ -328,6 +331,32 @@ func getClient() (*api.Client, string, error) {
 		}
 	}
 	return c, name, nil
+}
+
+// dryRunAuthID stands in for the auth ID in a --dry-run preview when nobody is
+// logged in. A preview sends nothing, so it needs no credential. A plain word,
+// not <auth_id>, so the URL path is not percent-encoded.
+const dryRunAuthID = "YOUR_AUTH_ID"
+
+// dryRunWithoutLogin reports whether err is "no login" on a --dry-run that names
+// no profile, so the preview can go on with a placeholder. A named profile that
+// does not exist, and a sign-in that has run out, still fail.
+func dryRunWithoutLogin(err error) bool {
+	var ce *clierr.Error
+	return dryRunFlag && profileFlag == "" && errors.As(err, &ce) && ce.Code == clierr.CodeAuthMissing
+}
+
+// dryRunClient is the client of a --dry-run with no login: it holds no
+// credential and, like every dry-run client, sends nothing.
+func dryRunClient(base string) *api.Client {
+	if !quietFlag {
+		fmt.Fprintf(os.Stderr, "[dry-run] not logged in: %s stands in for your auth ID\n", dryRunAuthID)
+	}
+	c := api.New(dryRunAuthID, "", timeoutFlag)
+	c.BaseURL = base
+	c.AdminBaseURL = adminServer
+	c.DryRun = true
+	return c
 }
 
 // apiBaseURL is api.DefaultBaseURL, or PLIVO_API_URL when set, to point the CLI
