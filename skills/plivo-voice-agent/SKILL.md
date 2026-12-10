@@ -175,6 +175,6 @@ If an incoming number came from another app or trunk, ask "Done testing. What sh
 
 ## When this skill does not have the answer
 
-`plivo docs search "<terms>"`, then `plivo docs show <path> -o table`. Then `plivo ask "<question>"` (sees the account; small rate limit shared with `diagnose`; the docs win). Then Plivo support (<https://support.plivo.com>) with the call ID and UTC time.
+`plivo docs search "<terms>"`, then `plivo docs show <path> -o table`. If `plivo docs` fails, do not run it again: read `https://plivo.com/docs/<path>.md` (the same path) instead. Then `plivo ask "<question>"` (sees the account; small rate limit shared with `diagnose`; the docs win). Then Plivo support (<https://support.plivo.com>) with the call ID and UTC time.
 
 Other skills: `plivo-voice-xml` for menus, call-flow XML and forwarded calls; `plivo-tts` for audio files; `plivo-cli` for anything else in Plivo.
