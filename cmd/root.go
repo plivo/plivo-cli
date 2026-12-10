@@ -301,8 +301,8 @@ func getClient() (*api.Client, string, error) {
 	}
 	p, name, err := config.Resolve(profileFlag)
 	if err != nil {
-		if dryRunWithoutLogin(err) {
-			return dryRunClient(base), "dry-run", nil
+		if why, cause := dryRunStandIn(err); cause != nil {
+			return dryRunClient(base, why, cause), "dry-run", nil
 		}
 		return nil, "", err
 	}
@@ -312,6 +312,10 @@ func getClient() (*api.Client, string, error) {
 	c.BaseURL = base
 	if p.AuthToken == "" { // no key: the profile runs on the 30-day sign-in
 		if err := runOnSession(c, p, name); err != nil {
+			if why, cause := dryRunStandIn(err); cause != nil {
+				credSource, credAuthID = "", "" // a preview names no profile and carries no real ID
+				return dryRunClient(base, why, cause), "dry-run", nil
+			}
 			return nil, "", err
 		}
 	}
@@ -339,41 +343,59 @@ func getClient() (*api.Client, string, error) {
 // not <auth_id>, so the URL path is not percent-encoded.
 const dryRunAuthID = "YOUR_AUTH_ID"
 
-// dryRunWithoutLogin reports whether err is "no login" on a --dry-run that names
-// no profile, so the preview can go on with a placeholder. A named profile that
-// does not exist, and a sign-in that has run out, still fail.
-func dryRunWithoutLogin(err error) bool {
+// dryRunStandIn reports whether err, from resolving the login, is one a
+// --dry-run can go on past with a placeholder auth ID: no login at all (and no
+// --profile named, so a typo still fails), or a 30-day sign-in that ran out. It
+// returns the note for stderr and the error a read would be refused with. A real
+// call, a named profile that does not exist, and a sign-in the CLI will not send
+// (wrong server) still fail.
+func dryRunStandIn(err error) (why string, cause *clierr.Error) {
 	var ce *clierr.Error
-	return dryRunFlag && profileFlag == "" && errors.As(err, &ce) && ce.Code == clierr.CodeAuthMissing
+	if !dryRunFlag || !errors.As(err, &ce) {
+		return "", nil
+	}
+	switch {
+	case ce.Code == clierr.CodeAuthMissing && profileFlag == "":
+		return "not logged in", ce
+	case ce.Code == clierr.CodeAuthExpired:
+		return "sign-in expired", ce
+	}
+	return "", nil
 }
 
-// noLoginTransport refuses every request. A --dry-run with no login previews
-// requests and sends none, but a few commands read first, even under --dry-run
-// (readThrough, voice streams forward): they must stop with AUTH_MISSING, not
-// send a request that carries a stand-in auth ID.
-type noLoginTransport struct{}
+// noLoginTransport refuses every request with the error that stood in for the
+// login. A --dry-run without one previews requests and sends none, but a few
+// commands read first, even under --dry-run (readThrough, voice streams
+// forward): they must stop with AUTH_MISSING or AUTH_EXPIRED, not send a
+// request that carries a stand-in auth ID.
+type noLoginTransport struct{ err *clierr.Error }
 
-func (noLoginTransport) RoundTrip(*http.Request) (*http.Response, error) {
-	return nil, clierr.AuthMissing()
+func (t noLoginTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	e := *t.err
+	return nil, &e
 }
 
-// isNoLoginClient reports whether c is the client of a --dry-run with no login.
-func isNoLoginClient(c *api.Client) bool {
-	_, ok := c.HTTP.Transport.(noLoginTransport)
-	return ok
+// noLoginErr is why c holds no login (the client of a --dry-run without one), or
+// nil for any other client.
+func noLoginErr(c *api.Client) *clierr.Error {
+	if t, ok := c.HTTP.Transport.(noLoginTransport); ok {
+		e := *t.err
+		return &e
+	}
+	return nil
 }
 
-// dryRunClient is the client of a --dry-run with no login: it holds no
+// dryRunClient is the client of a --dry-run with no usable login: it holds no
 // credential and, like every dry-run client, sends nothing.
-func dryRunClient(base string) *api.Client {
+func dryRunClient(base, why string, cause *clierr.Error) *api.Client {
 	if !quietFlag {
-		fmt.Fprintf(os.Stderr, "[dry-run] not logged in: %s stands in for your auth ID; nothing is read from your account\n", dryRunAuthID)
+		fmt.Fprintf(os.Stderr, "[dry-run] %s: %s stands in for your auth ID; nothing is read from your account\n", why, dryRunAuthID)
 	}
 	c := api.New(dryRunAuthID, "", timeoutFlag)
 	c.BaseURL = base
 	c.AdminBaseURL = adminServer
 	c.DryRun = true
-	c.HTTP = &http.Client{Transport: noLoginTransport{}}
+	c.HTTP = &http.Client{Transport: noLoginTransport{err: cause}}
 	return c
 }
 

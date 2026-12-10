@@ -1,4 +1,8 @@
-List every documentation page
+List the pages in the docs site's index (llms.txt): title and URL, plus a
+one-line summary with -o json.
+
+The index shows about a third of the site. "plivo docs search" reads every page,
+and "plivo docs show <path>" prints any page by its path.
 
 Usage:
   plivo docs list [flags]

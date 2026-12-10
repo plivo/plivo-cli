@@ -62,12 +62,18 @@ Browser can't reach this terminal:
   When the CLI runs in a container, WSL, a VM or over SSH, the page the
   browser opens after you approve may fail to load. Copy the full URL from
   its address bar and paste it into the terminal; the CLI accepts only
-  this login's URL.
+  this login's URL. Plivo ties an approval to the network of the browser that
+  gave it, so this works when the browser and this machine reach the internet
+  the same way: a container, WSL or VM on your computer, or a computer on your
+  own network. A server on another network, or a VPN or proxy that only one of
+  them uses, is refused, and that attempt is used up: run ` + "`plivo login`" + `
+  again.
 
 Headless / CI use:
-  Not supported beyond that: browser OAuth (PKCE) is the only credential
-  source, so scripts and CI need a profile that was logged in on that machine
-  within the last 30 days.
+  Not supported. A CI runner has no browser to approve with, and a server on
+  another network than your browser refuses a pasted URL. Browser OAuth
+  (PKCE) is the only credential source, so scripts and CI need a profile that
+  was logged in on that machine within the last 30 days.
 
 Inside a coding agent:
   Run inside Claude Code, Cursor or Codex, a login asks once per machine

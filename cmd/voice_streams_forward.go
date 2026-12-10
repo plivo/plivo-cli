@@ -141,8 +141,8 @@ func runVoiceStreamsForward(cmd *cobra.Command, _ []string) error {
 		}
 		client = c
 	}
-	if isNoLoginClient(client) { // the preview below reads the app, which needs a login
-		return clierr.AuthMissing()
+	if e := noLoginErr(client); e != nil { // the preview below reads the app, which needs a login
+		return e
 	}
 	// The tunnel verifies Plivo's signature with the account key, which a profile
 	// on the 30-day sign-in does not hold. Refused before anything is sent or saved.

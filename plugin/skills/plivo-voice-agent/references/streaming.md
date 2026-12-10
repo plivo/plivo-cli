@@ -4,11 +4,11 @@ Read this on the Audio Streaming path, after the Build and Agent answers in SKIL
 
 Every streamed voice agent needs two addresses: an answer URL that returns the call's XML, and a WebSocket URL that the XML's `<Stream>` points at. Before you leave "The agent", note the answer path and method and the WebSocket URL: every later step uses them.
 
-The Agent answer (SKILL.md) picks the section: **My own agent** (or "No agent yet"). A failed call is Debug in SKILL.md.
+The Agent answer (SKILL.md) picks the section: **My own agent** (or "No agent yet"). "Echo test" is `echo-test.md`, which comes back here for the link, app and test call. A failed call is Debug in SKILL.md.
 
 ## No agent yet
 
-Say: "This skill connects an agent you have. To start one, use Pipecat's Plivo example: `git clone --depth 1 https://github.com/pipecat-ai/pipecat-examples.git`, then `pipecat-examples/plivo-chatbot/inbound` (its README lists the keys). Run it, then come back with its answer URL." Then continue with "My own agent" when they return. Do not set it up for them.
+Say: "This skill connects an agent you have. To start one, use Pipecat's Plivo example: `git clone --depth 1 https://github.com/pipecat-ai/pipecat-examples.git`, then `pipecat-examples/plivo-chatbot/inbound` (its README lists the keys). Run it, then come back with its answer URL." Then continue with "My own agent" when they return. Do not set their agent up for them. Offer the echo test (`echo-test.md`) in the meantime: it checks the number and the line before the agent exists.
 
 ## My own agent
 
@@ -42,6 +42,21 @@ A short list: each check that passed; each warning with its fix (from `stream-xm
 - External number route (`external-numbers.md`, Option 2): skip Try a call; create the app ("The app"), then go back to that file. Its test replaces both.
 - The call fails, or the user said it already failed: Debug in SKILL.md.
 
+## Reply voice
+
+Ask only when the user asks about the agent's voice (text-to-speech, "Plivo TTS"), or builds a new agent from Pipecat's example. Never for an agent that already speaks: its voice stays (SKILL.md, rules).
+
+| Header | Question | Options |
+|---|---|---|
+| Reply voice | Which voice should speak your agent's replies? | Plivo TTS (Koyal) (recommended): "Plivo's own voices, billed per character. Needs Pipecat 1.18.0 or later." · My agent's own voice: "Keep the service it uses now, such as Cartesia, ElevenLabs or OpenAI." |
+
+My agent's own voice: nothing changes. Plivo TTS (Koyal), Plivo's own text-to-speech model:
+
+1. `plivo skill install tts` when it is not installed (`plivo skill install tts --print` reads it). Follow its steps V2 (the voice and language: ask the language there), V3 (the audio format) and the bullet of V4 for the user's framework. Skip V1: the call path is set here, and the test call is this file's.
+2. The user adds `PLIVO_VOICE_ID=<id>` to `.env` beside their other Plivo values, with an editor. Never read, print or ask for a key.
+3. Pipecat: `uv add "pipecat-ai[plivo]>=1.18.0"` and replace the agent's `tts = ...` block with the `PlivoTTSService` that V4 shows. Show the change and let the user apply it; edit their agent only when they ask. If `pipecat.services.plivo` does not import, `uv pip show pipecat-ai` must show 1.18.0 or later and the agent must run through `uv run`.
+4. Plivo's TTS bills per character, so the agent's greeting costs money as soon as a client connects: the audio probe (`streams test`) and the test call both bill. Before each, estimate the characters of the greeting (the agent writes it: say it is an estimate) and ask "Run a test of about <N> characters now? Plivo bills per character." (header Run test) · Run it · Not now.
+
 ## The temporary link
 
 Skip this for an agent on a public `https` host. On this computer: Plivo cannot reach the agent until a temporary public link points at it. Say so in one sentence: "Plivo needs a temporary public link to reach the agent on your computer. It stops when you close it." Ask only when ngrok or the Plivo CLI option qualifies (below); with only Cloudflare left, say "I'll use Cloudflare's free link." and go on:
@@ -57,7 +72,7 @@ Skip this for an agent on a public `https` host. On this computer: Plivo cannot 
 |---|---|---|
 | Install | Install Cloudflare's tunnel tool (cloudflared) with Homebrew? About 25 MB. | Install · I'll do it |
 
-Cloudflare or ngrok, in the background, on the agent's port (7860 for Pipecat's Plivo example):
+Cloudflare or ngrok, in the background, on the agent's port (7860 for Pipecat's Plivo example, 8765 for the echo test):
 
 ```bash
 cloudflared tunnel --config /dev/null --url http://127.0.0.1:<port> > cloudflared.log 2>&1
@@ -89,7 +104,7 @@ plivo voice streams forward --number <+number> --app <app_id> --to ws://127.0.0.
 
 ## The app
 
-Incoming or both only. Outgoing only builds no app: `calls make` takes the answer URL directly ("Test call"). Name it `audio-stream-<bot>-<n>`: `<bot>` is `custom`, `<n>` one more than the highest in use. List the ones in use (the API matches `app_name` by prefix):
+Incoming or both only. Outgoing only builds no app: `calls make` takes the answer URL directly ("Test call"). Name it `audio-stream-<bot>-<n>`: `<bot>` is `echo` for the echo test, else `custom`, `<n>` one more than the highest in use. List the ones in use (the API matches `app_name` by prefix):
 
 ```bash
 plivo api GET /Application/ --query app_name=audio-stream-<bot>- --query limit=20 -o json   # while meta.next is set, add --query offset=20, 40, ...
@@ -128,7 +143,7 @@ On an Indian number, `numbers update` refuses the link (`--dry-run` included) wh
 
 ## Readiness
 
-Read-only. Run it before the first test call (stage 5), for "it already works", and before go-live. Levels, in order. Own agent: before the full run ask the Readiness question (SKILL.md), unless that yes was already given for a `streams test` this setup (then use `--xml-only`; the audio is proven).
+Read-only. Run it before the first test call (stage 5), for "it already works", and before go-live. Levels, in order. Own agent: before the full run ask the Readiness question (SKILL.md), unless that yes was already given for a `streams test` this setup (then use `--xml-only`; the audio is proven). The echo test has no AI services: skip the question.
 
 | Level | Adds | Cost |
 |---|---|---|

@@ -1,15 +1,16 @@
 Read the Plivo documentation without leaving the shell.
 
-Backed by the docs site's own machine-readable files (llms.txt and each page's
-Markdown), so no credentials are needed. A search reads every page once and
-caches the text under ~/.plivo/cache for a day; pass --refresh to re-fetch.
+Backed by the docs site's own machine-readable files (llms.txt, sitemap.xml and
+each page's Markdown), so no credentials are needed. A search reads every page
+once and caches the text under ~/.plivo/cache for a day; pass --refresh to
+re-fetch.
 
 Usage:
   plivo docs [flags]
   plivo docs [command]
 
 Available Commands:
-  list        List every documentation page
+  list        List the pages in the docs index
   search      Search the docs full text
   show        Print one documentation page
 

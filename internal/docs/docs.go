@@ -2,20 +2,23 @@
 // machine-readable files, so `plivo docs` needs no API credentials and no
 // server-side search.
 //
-// Two sources, both public, both under https://plivo.com/docs/:
+// Three sources, all public, all under https://plivo.com/docs/:
 //
 //	llms.txt        ~20KB  one line per page: title, URL, one-line summary (the index)
-//	<page URL>.md   ~13KB  one page's text as Markdown (every indexed page has one)
+//	sitemap.xml     ~50KB  every page of the site, with no titles
+//	<page URL>.md   ~13KB  one page's text as Markdown (every page has one)
 //
-// The site no longer publishes one file with every page (llms-full.txt), so a
-// search reads each indexed page once and keeps the result in ~/.plivo/cache for
-// a day; `show` reads just the one page it is asked for.
+// The index lists about a third of the pages, and the site no longer publishes
+// one file with every page (llms-full.txt), so a search reads each page of the
+// index and the sitemap once and keeps the result in ~/.plivo/cache for a day;
+// `show` reads just the one page it is asked for.
 package docs
 
 import (
 	"bufio"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"os"
@@ -30,6 +33,8 @@ const (
 	// docsRoot is where every page lives and the form of every Source URL.
 	docsRoot = "https://plivo.com/docs/"
 	indexURL = docsRoot + "llms.txt"
+	// sitemapURL lists every page, the ones the index leaves out too.
+	sitemapURL = docsRoot + "sitemap.xml"
 
 	// corpusName is the cached text of every page, in the "# Title" / "Source:
 	// url" layout parsePages reads.
@@ -42,8 +47,9 @@ const (
 	// Refuse an implausibly large body rather than filling the disk.
 	maxDownload = 64 << 20
 
-	// Pages read at once when a search builds the corpus.
-	fetchWorkers = 8
+	// Pages read at once when a search builds the corpus. About 375 pages take
+	// about 20 s at 16; every one answered 200 at that rate.
+	fetchWorkers = 16
 )
 
 // Page is one documentation page.
@@ -66,10 +72,12 @@ type Match struct {
 type Fetcher struct {
 	HTTP     *http.Client
 	CacheDir string
-	// BaseIndex is the index's URL and BasePages the URL every page path is
-	// added to (it ends in a slash). Both are overridable for tests.
-	BaseIndex string
-	BasePages string
+	// BaseIndex is the index's URL, BaseSitemap the sitemap's ("" reads no
+	// sitemap) and BasePages the URL every page path is added to (it ends in a
+	// slash). All three are overridable for tests.
+	BaseIndex   string
+	BaseSitemap string
+	BasePages   string
 	// Warn, when set, is told that a fetch failed and the cache was shown, or
 	// that some pages could not be read.
 	Warn io.Writer
@@ -84,12 +92,13 @@ func New() *Fetcher {
 		dir = filepath.Join(home, ".plivo", "cache")
 	}
 	return &Fetcher{
-		HTTP:      &http.Client{Timeout: 60 * time.Second},
-		CacheDir:  dir,
-		BaseIndex: indexURL,
-		BasePages: docsRoot,
-		Warn:      os.Stderr,
-		Progress:  os.Stderr,
+		HTTP:        &http.Client{Timeout: 60 * time.Second},
+		CacheDir:    dir,
+		BaseIndex:   indexURL,
+		BaseSitemap: sitemapURL,
+		BasePages:   docsRoot,
+		Warn:        os.Stderr,
+		Progress:    os.Stderr,
 	}
 }
 
@@ -210,6 +219,24 @@ func (f *Fetcher) Index(refresh bool) ([]Page, error) {
 	return out, nil
 }
 
+// sitemapLoc is one <loc> of the sitemap.
+var sitemapLoc = regexp.MustCompile(`<loc>\s*([^<\s]+)\s*</loc>`)
+
+// sitemap returns the path of every page the docs sitemap lists.
+func (f *Fetcher) sitemap() ([]string, error) {
+	b, err := f.get(f.BaseSitemap)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, m := range sitemapLoc.FindAllStringSubmatch(string(b), -1) {
+		if rel := pagePath(html.UnescapeString(m[1])); rel != "" {
+			out = append(out, rel)
+		}
+	}
+	return out, nil
+}
+
 // pathRef is a page path as the docs write it: "voice/api/calls".
 var pathRef = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`)
 
@@ -292,8 +319,9 @@ func (f *Fetcher) Pages(refresh bool) ([]Page, error) {
 	return parsePages(body), nil
 }
 
-// buildCorpus reads every indexed page, eight at a time, and joins them in the
-// layout parsePages reads. complete is false when some page could not be read.
+// buildCorpus reads every page of the index and the sitemap, sixteen at a time,
+// and joins them in the layout parsePages reads. complete is false when some
+// page, or the sitemap, could not be read.
 func (f *Fetcher) buildCorpus(refresh bool) (corpus string, complete bool, err error) {
 	index, err := f.Index(refresh)
 	if err != nil {
@@ -306,6 +334,26 @@ func (f *Fetcher) buildCorpus(refresh bool) (corpus string, complete bool, err e
 		if rel := pagePath(p.Source); rel != "" && !seen[rel] {
 			seen[rel] = true
 			jobs = append(jobs, job{rel, p.Title})
+		}
+	}
+	// The sitemap adds the pages the index leaves out. One that cannot be read
+	// leaves search with the index's pages, and that corpus is not kept, unless
+	// the sitemap is gone (404).
+	sitemapKept := true
+	if f.BaseSitemap != "" {
+		rels, err := f.sitemap()
+		if err != nil {
+			var se *statusError
+			sitemapKept = errors.As(err, &se) && se.Code == http.StatusNotFound
+			if f.Warn != nil {
+				fmt.Fprintf(f.Warn, "the docs sitemap could not be read (%v), so search covers only the pages in the index\n", err)
+			}
+		}
+		for _, rel := range rels {
+			if !seen[rel] {
+				seen[rel] = true
+				jobs = append(jobs, job{rel: rel})
+			}
 		}
 	}
 	if len(jobs) == 0 {
@@ -358,7 +406,7 @@ func (f *Fetcher) buildCorpus(refresh bool) (corpus string, complete bool, err e
 	if failed > 0 && f.Warn != nil {
 		fmt.Fprintf(f.Warn, "%d of %d docs pages could not be read, so search skips them (last: %v)\n", failed, len(jobs), lastErr)
 	}
-	return sb.String(), failed == gone, nil
+	return sb.String(), failed == gone && sitemapKept, nil
 }
 
 // parsePages splits the corpus on its "# Title" / "Source: url" headers.

@@ -77,7 +77,7 @@ fi
 files_of() {
   case "$1" in
     plivo-voice-agent)
-      echo "SKILL.md references/debugging.md references/external-numbers.md references/go-live.md references/india.md references/setup.md references/sip.md references/stream-xml.md references/streaming.md" ;;
+      echo "SKILL.md references/debugging.md references/echo-test.md references/external-numbers.md references/go-live.md references/india.md references/setup.md references/sip.md references/stream-xml.md references/streaming.md" ;;
     *) echo "SKILL.md" ;;
   esac
 }
