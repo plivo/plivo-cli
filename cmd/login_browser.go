@@ -121,6 +121,26 @@ func runLoginBrowser(nameExplicit bool) error {
 	return redeemAndPersist(client, state, code, verifier, loginName, nameExplicit)
 }
 
+// sourceIPMismatch starts the 400 the auth server answers when a code is
+// redeemed from another address than the browser that approved it. The refusal
+// has no error code, only a message that goes on to name both addresses.
+const sourceIPMismatch = "source IP mismatch"
+
+// explainRedeemRefusal says what the one refusal a person can act on means: the
+// approval is tied to the network of the browser, so a login pasted in from a
+// machine on another network (a cloud server, a CI runner) is refused. The code
+// is spent by the attempt, so the hint starts a new login. The addresses in the
+// server's message are not shown. Any other refusal is returned as it came.
+func explainRedeemRefusal(e *clierr.Error) *clierr.Error {
+	if e.StatusCode != http.StatusBadRequest || !strings.HasPrefix(e.Message, sourceIPMismatch) {
+		return e
+	}
+	e.Message = "the login was approved from a different network than this machine's"
+	e.Hint = "Plivo ties an approval to the network of the browser that gave it, and this attempt used it up. Run `plivo login` again on a machine whose browser is on the same network. A server or CI runner on another network cannot sign in yet."
+	e.Context = nil
+	return e
+}
+
 // redeemAndPersist performs the second half of the loopback-OAuth flow: POST
 // /v1/accounts/cli/token with the (state, code, code_verifier) triple, then
 // drop the returned bundle into ~/.plivo/config.toml + the OS keychain.
@@ -149,7 +169,7 @@ func redeemAndPersist(client *api.Client, state, code, verifier, requestedName s
 		return serviceError("redeeming CLI token", gerr)
 	}
 	if apiErr != nil {
-		return apiErr
+		return explainRedeemRefusal(apiErr)
 	}
 	if resp.Data.PlivoAuthID == "" {
 		return fmt.Errorf("token redemption returned an empty bundle")

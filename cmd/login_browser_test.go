@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -616,6 +617,39 @@ func TestRedeemAndPersist_organizationNotAllowed(t *testing.T) {
 	}
 	if cfg, _ := config.Load(); len(cfg.Profiles) != 0 || cfg.User != nil {
 		t.Errorf("refused login saved %+v", cfg)
+	}
+}
+
+// The auth server refuses a code redeemed from another network than the
+// browser that approved it, in a 400 whose message names both addresses. The
+// login says what happened and what to do, shows neither address, and saves
+// nothing.
+func TestRedeemAndPersist_sourceIPMismatchSaysNetwork(t *testing.T) {
+	mock := newTokenServerMock(t, http.StatusBadRequest, `{"api_id":"x","errors":{"global_error":"source IP mismatch (expected 203.0.113.7, got 198.51.100.9)"}}`)
+	client, profileName := setupBrowserLoginTestEnv(t, mock.srv.URL)
+
+	err := redeemAndPersist(client, "s", "c", "v", profileName, true)
+	var ce *clierr.Error
+	if !errorsAs(err, &ce) || !strings.Contains(ce.Message, "different network") || !strings.Contains(ce.Hint, "same network") || !strings.Contains(ce.Hint, "plivo login") {
+		t.Fatalf("err = %v, want the network explanation", err)
+	}
+	if shown := fmt.Sprint(ce.Message, ce.Hint, ce.Context); strings.Contains(shown, "203.0.113.7") || strings.Contains(shown, "198.51.100.9") {
+		t.Errorf("the refusal shows an address: %s", shown)
+	}
+	if cfg, _ := config.Load(); len(cfg.Profiles) != 0 || cfg.User != nil {
+		t.Errorf("refused login saved %+v", cfg)
+	}
+}
+
+// Any other 400 from the token endpoint keeps its own message.
+func TestRedeemAndPersist_otherBadRequestIsLeftAlone(t *testing.T) {
+	mock := newTokenServerMock(t, http.StatusBadRequest, `{"api_id":"x","errors":{"global_error":"invalid request"}}`)
+	client, profileName := setupBrowserLoginTestEnv(t, mock.srv.URL)
+
+	err := redeemAndPersist(client, "s", "c", "v", profileName, true)
+	var ce *clierr.Error
+	if !errorsAs(err, &ce) || !strings.Contains(ce.Message, "invalid request") || strings.Contains(ce.Hint, "network") {
+		t.Fatalf("err = %v, want the server's own message", err)
 	}
 }
 
