@@ -1185,16 +1185,13 @@ type STTModelList struct {
 	Objects []STTModel `json:"objects"`
 }
 
-// STTChannel is the transcript of one audio channel.
-type STTChannel struct {
-	Transcript string `json:"transcript"`
-}
-
 // STTTranscript is the answer of POST /Account/{id}/STT/. The raw body
 // holds the rest: duration, language, words, utterances.
 type STTTranscript struct {
 	RawBody
-	Channels []STTChannel `json:"channels"`
+	Channels []struct {
+		Transcript string `json:"transcript"`
+	} `json:"channels"`
 }
 
 // Price is a rate as the API sends it: a string such as "0.08000", or "" when

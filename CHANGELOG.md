@@ -9,10 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `plivo stt transcribe --file` turns a recording (WAV, MP3 or raw samples, up
-  to 8 MiB) into text, and `plivo stt models` lists the speech-to-text models
-  and their languages. Transcribing is billed per second of audio, so it needs
-  `--yes`; `--dry-run` previews it.
+- `plivo stt transcribe --file` turns a recording into text, billed per second
+  of audio, and `plivo stt models` lists the models and their languages.
 
 ## [1.5.1] - 2026-12-10
 

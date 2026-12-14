@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/plivo/plivo-cli/internal/clierr"
-	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
 
@@ -18,26 +18,24 @@ const (
 	sttAnswer = `{"api_id": "a1", "request_id": "a1", "duration": 2.5, "language": "en", "channels": [{"transcript": "hello", "confidence": 0.9, "words": []}, {"transcript": "hi there", "confidence": 0.8, "words": []}], "message": "transcription done"}`
 )
 
+var sttWait time.Duration // the timeout of the client that sent the last request
+
 // sttRun resets the transcribe flags, which persist between Execute calls, then
 // runs. kind gets the Content-Type of the request.
 func sttRun(t *testing.T, kind *string, stdin string, args ...string) qaResult {
 	t.Helper()
 	setFakeCreds(t)
-	for _, c := range []*cobra.Command{sttTranscribeCmd, sttModelsCmd} {
-		c.Flags().VisitAll(func(f *pflag.Flag) {
-			_ = f.Value.Set(f.DefValue)
-			f.Changed = false
-		})
-	}
-	srv := newQAServer(t, nil)
+	sttTranscribeCmd.Flags().VisitAll(func(f *pflag.Flag) {
+		_ = f.Value.Set(f.DefValue)
+		f.Changed = false
+	})
+	srv := newQAServer(t, map[string]string{
+		"POST STT/*":      sttAnswer,
+		"GET STT/Models/": `{"api_id": "a1", "meta": {"total_count": 1}, "objects": [{"model_id": "mayna-v1", "languages": ["en", "hi"]}]}`,
+	})
 	srv.handler = func(w http.ResponseWriter, r *http.Request) bool {
-		*kind = r.Header.Get("Content-Type")
-		if strings.HasSuffix(r.URL.Path, "/STT/Models/") {
-			_, _ = w.Write([]byte(`{"api_id": "a1", "meta": {"limit": 1, "offset": 0, "total_count": 1, "next": null, "previous": null}, "objects": [{"model_id": "mayna-v1", "languages": ["en", "hi"]}]}`))
-			return true
-		}
-		_, _ = w.Write([]byte(sttAnswer))
-		return true
+		*kind, sttWait = r.Header.Get("Content-Type"), clientForTest.HTTP.Timeout
+		return false
 	}
 	return srv.run(t, stdin, append([]string{"stt"}, args...)...)
 }
@@ -56,7 +54,6 @@ func TestSTTTranscribe_sendsTheFileAsItIs(t *testing.T) {
 		name, data, kind, query string
 		flags                   []string
 	}{
-		{"a.wav", sttWAV, "audio/wav", "", nil},
 		{"a.bin", sttWAV, "audio/wav", "language=en", []string{"--language", "en"}},
 		{"a.mp3", "\xff\xfb\x90\x00", "audio/mpeg", "", nil},
 		{"a.bin", "\xff\xfb\x90\x00", "audio/mpeg", "", nil},
@@ -81,12 +78,12 @@ func TestSTTTranscribe_sendsTheFileAsItIs(t *testing.T) {
 func TestSTTTranscribe_printsTheTranscript(t *testing.T) {
 	var kind string
 	r := sttRun(t, &kind, sttWAV, "transcribe", "--file", "-", "--yes", "-o", "table")
-	if r.err != nil || r.stdout != "Channel 0: hello\nChannel 1: hi there\n" || r.reqs[0].Raw != sttWAV {
-		t.Errorf("table: err %v, stdout %q", r.err, r.stdout)
+	if r.err != nil || sttWait != sttMinTimeout || r.stdout != "Channel 0: hello\nChannel 1: hi there\n" || r.reqs[0].Raw != sttWAV {
+		t.Errorf("table: err %v, waits %s, stdout %q", r.err, sttWait, r.stdout)
 	}
-	r = sttRun(t, &kind, sttWAV, "transcribe", "--file", "-", "--yes", "-o", "json")
-	if r.err != nil || !strings.Contains(r.stdout, `"request_id": "a1"`) {
-		t.Errorf("json: err %v, stdout %q", r.err, r.stdout)
+	r = sttRun(t, &kind, sttWAV, "transcribe", "--file", "-", "--yes", "-o", "json", "--timeout", "45")
+	if r.err != nil || sttWait != 45*time.Second || !strings.Contains(r.stdout, `"request_id": "a1"`) {
+		t.Errorf("json: err %v, waits %s, stdout %q", r.err, sttWait, r.stdout)
 	}
 }
 
@@ -99,6 +96,7 @@ func TestSTTTranscribe_refusedBeforeAnyRequest(t *testing.T) {
 		"empty":                    {"--file", sttTestFile(t, "b.wav", ""), "--yes"},
 		"8 MiB":                    {"--file", big, "--yes"},
 		"--encoding and --sample-": {"--file", raw, "--encoding", "mulaw", "--yes"},
+		"not a WAV or MP3 file":    {"--file", sttTestFile(t, "quiet.ulaw", "\xff\xfb\x7f\xfe"), "--yes"},
 		"not one of linear16":      {"--file", raw, "--encoding", "opus", "--sample-rate", "8000", "--yes"},
 		"needs --language multi":   {"--file", wav, "--languages", "hi,en", "--yes"},
 		"no such file":             {"--file", wav + ".missing", "--yes"},
@@ -120,14 +118,20 @@ func TestSTTTranscribe_dryRunShowsTheSizeNotTheAudio(t *testing.T) {
 	}
 }
 
-// A 5xx may have been billed: never retryable, and sent once.
-func TestSTTTranscribe_serverErrorIsNotRetryable(t *testing.T) {
-	setFakeCreds(t)
-	srv := newQAServer(t, map[string]string{"POST STT/": `502 {"error": "no node"}`})
-	r := srv.run(t, "", "stt", "transcribe", "--file", sttTestFile(t, "a.wav", sttWAV), "--yes")
-	var ce *clierr.Error
-	if !errors.As(r.err, &ce) || ce.Retryable || !strings.Contains(ce.Hint, "billed") || len(r.reqs) != 1 {
-		t.Errorf("err %v, requests %v; want not retryable, a billing hint, 1 request", r.err, r.reqs)
+// Only a refusal for capacity is safe to send again: any other failure may have been billed.
+func TestSTTTranscribe_retryOnlyWhenNotBilled(t *testing.T) {
+	wav := sttTestFile(t, "a.wav", sttWAV)
+	for answer, retry := range map[string]bool{
+		`502 {"error": "no node"}`: false,
+		`200 {"api_id": "a1"}`:     false,
+		`503 {"error": "speech-to-text is at capacity, retry shortly"}`: true,
+	} {
+		setFakeCreds(t)
+		r := newQAServer(t, map[string]string{"POST STT/": answer}).run(t, "", "stt", "transcribe", "--file", wav, "--yes")
+		var ce *clierr.Error
+		if !errors.As(r.err, &ce) || ce.Retryable != retry || strings.Contains(ce.Hint, "billed") == retry || len(r.reqs) != 1 {
+			t.Errorf("%s: err %v, requests %v; want retryable %v, 1 request", answer, r.err, r.reqs, retry)
+		}
 	}
 }
 

@@ -98,8 +98,7 @@ func runSTTTranscribe(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	if !cmd.Flags().Changed("timeout") {
-		// The answer comes once the whole file is transcribed: the default would
-		// cut a long one after it was billed.
+		// The default would cut off a long file after it was billed.
 		client.HTTP.Timeout = max(timeoutFlag, sttMinTimeout)
 	}
 	proceed, dryRun, gerr := guardSpend("transcribe " + sttFile)
@@ -114,8 +113,9 @@ func runSTTTranscribe(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	if apiErr != nil {
-		// A 5xx or 408 can come back after Plivo did the work and billed it.
-		if apiErr.StatusCode >= 500 || apiErr.StatusCode == http.StatusRequestTimeout {
+		// A 5xx or 408 can come back after Plivo did the work and billed it. "At
+		// capacity" is a refusal: nothing was transcribed or billed.
+		if (apiErr.StatusCode >= 500 || apiErr.StatusCode == http.StatusRequestTimeout) && !strings.Contains(apiErr.Message, "at capacity") {
 			apiErr.Retryable = false
 			apiErr.Hint = "The request may have been billed, and sending it again may bill it again."
 		}
@@ -123,6 +123,11 @@ func runSTTTranscribe(cmd *cobra.Command, args []string) error {
 	}
 	if client.DryRun {
 		return nil
+	}
+	if len(t.Channels) == 0 {
+		e := clierr.Upstream("Plivo returned no transcript")
+		e.Retryable, e.Hint = false, "The request was sent and may have been billed."
+		return e
 	}
 	if effectiveFormat() == output.FormatJSON {
 		return output.JSONRaw(os.Stdout, t.Raw())
@@ -166,14 +171,14 @@ func sttReadAudio() (api.BinaryBody, error) {
 	case kind == "audio/wave":
 		audio.ContentType = "audio/wav"
 	case kind == "audio/mpeg" || strings.EqualFold(filepath.Ext(sttFile), ".mp3"),
-		sttEncoding == "" && len(data) > 1 && data[0] == 0xff && data[1]&0xe6 == 0xe2: // an MP3 frame, with no ID3 tag
+		// an MP3 frame header, with no ID3 tag; quiet mu-law can start like one, so the bit and sample rates must be valid
+		sttEncoding == "" && len(data) > 2 && data[0] == 0xff && data[1]&0xe6 == 0xe2 && data[2] < 0xf0 && data[2]&0x0c != 0x0c:
 		audio.ContentType = "audio/mpeg"
 	}
 	return audio, nil
 }
 
-// sttQuery checks the transcribe flags and builds the query. Only the flags
-// given are sent.
+// sttQuery checks the transcribe flags and builds a query of the ones given.
 func sttQuery(cmd *cobra.Command, contentType string) (url.Values, error) {
 	if sttLanguages != "" && !strings.EqualFold(sttLanguage, "multi") {
 		return nil, clierr.BadFlag("languages", "needs --language multi")
@@ -181,8 +186,7 @@ func sttQuery(cmd *cobra.Command, contentType string) (url.Values, error) {
 	if sttEncoding != "" && !slices.Contains(sttEncodings, sttEncoding) {
 		return nil, clierr.BadFlag("encoding", fmt.Sprintf("%q is not one of %s", sttEncoding, strings.Join(sttEncodings, ", ")))
 	}
-	// Raw samples carry no format. Read at the API's defaults, 8 kHz phone audio
-	// would come back as noise, and billed.
+	// Read at the API's defaults, 8 kHz phone audio would come back as noise, and billed.
 	if contentType == "application/octet-stream" && (sttEncoding == "" || sttSampleRate <= 0) {
 		return nil, clierr.BadInput("the audio is not a WAV or MP3 file; raw samples need --encoding and --sample-rate")
 	}
