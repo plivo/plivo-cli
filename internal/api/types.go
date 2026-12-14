@@ -1182,24 +1182,18 @@ type STTModel struct {
 
 type STTModelList struct {
 	RawBody
-	APIID   string     `json:"api_id"`
-	Meta    ListMeta   `json:"meta"`
 	Objects []STTModel `json:"objects"`
 }
 
 // STTChannel is the transcript of one audio channel.
 type STTChannel struct {
-	Transcript string  `json:"transcript"`
-	Confidence float64 `json:"confidence"`
+	Transcript string `json:"transcript"`
 }
 
-// STTTranscript is the answer of POST /Account/{id}/STT/. The raw body also
-// holds utterances and language_spans when they were asked for.
+// STTTranscript is the answer of POST /Account/{id}/STT/. The raw body
+// holds the rest: duration, language, words, utterances.
 type STTTranscript struct {
 	RawBody
-	APIID    string       `json:"api_id"`
-	Duration float64      `json:"duration"`
-	Language string       `json:"language"`
 	Channels []STTChannel `json:"channels"`
 }
 

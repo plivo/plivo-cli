@@ -1,12 +1,14 @@
 package cmd
 
 import (
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/plivo/plivo-cli/internal/clierr"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -57,6 +59,7 @@ func TestSTTTranscribe_sendsTheFileAsItIs(t *testing.T) {
 		{"a.wav", sttWAV, "audio/wav", "", nil},
 		{"a.bin", sttWAV, "audio/wav", "language=en", []string{"--language", "en"}},
 		{"a.mp3", "\xff\xfb\x90\x00", "audio/mpeg", "", nil},
+		{"a.bin", "\xff\xfb\x90\x00", "audio/mpeg", "", nil},
 		{"a.bin", "ID3\x04tag", "audio/mpeg", "", nil},
 		{"a.ulaw", "\xff\xff\x7f", "application/octet-stream", "channels=2&encoding=mulaw&sample_rate=8000",
 			[]string{"--encoding", "mulaw", "--sample-rate", "8000", "--channels", "2"}},
@@ -114,6 +117,17 @@ func TestSTTTranscribe_dryRunShowsTheSizeNotTheAudio(t *testing.T) {
 	if r.err != nil || len(r.reqs) != 0 || !strings.Contains(r.stderr, "/STT/?language=en") ||
 		!strings.Contains(r.stderr, "body: 21 bytes of audio/wav") || strings.Contains(r.stderr, "RIFF") {
 		t.Errorf("err %v, requests %v, stderr %q", r.err, r.reqs, r.stderr)
+	}
+}
+
+// A 5xx may have been billed: never retryable, and sent once.
+func TestSTTTranscribe_serverErrorIsNotRetryable(t *testing.T) {
+	setFakeCreds(t)
+	srv := newQAServer(t, map[string]string{"POST STT/": `502 {"error": "no node"}`})
+	r := srv.run(t, "", "stt", "transcribe", "--file", sttTestFile(t, "a.wav", sttWAV), "--yes")
+	var ce *clierr.Error
+	if !errors.As(r.err, &ce) || ce.Retryable || !strings.Contains(ce.Hint, "billed") || len(r.reqs) != 1 {
+		t.Errorf("err %v, requests %v; want not retryable, a billing hint, 1 request", r.err, r.reqs)
 	}
 }
 

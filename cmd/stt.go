@@ -35,21 +35,15 @@ var sttCmd = &cobra.Command{
 var sttTranscribeCmd = &cobra.Command{
 	Use:   "transcribe",
 	Short: "Turn an audio file into text (billed per second of audio)",
-	Long: `Turn a recording into text.
+	Long: `Turn a recording into text. It is billed per second of audio, so it needs --yes;
+--dry-run prints the request and sends nothing. --file is WAV, MP3 or raw
+samples, up to 8 MiB (- reads stdin); raw samples need --encoding and
+--sample-rate. Without --timeout, transcribe waits up to two minutes.
 
-Batch speech-to-text is billed per second of audio, so it needs --yes; --dry-run
-prints the request and sends nothing. --file is a WAV or MP3 file, or raw
-samples, up to 8 MiB (- reads stdin). Raw samples need --encoding and
---sample-rate. Ogg, WebM, FLAC and MP4 are not supported. Without --timeout,
-transcribe waits up to two minutes.
-
---language is the language of the audio and is never detected: without it the
-audio is read as Hindi. For speech that mixes languages, use --language multi
-and name up to four in --languages. plivo stt models lists the codes.
-
-A stereo file gets one transcript per channel.`,
-	Example: `  plivo stt transcribe --file call.wav --language en --dry-run
-  plivo stt transcribe --file call.wav --language en --yes
+--language is never detected: without it the audio is read as Hindi. For speech
+that mixes languages, use --language multi and name up to four in --languages.
+plivo stt models lists the codes. A stereo file gets one transcript per channel.`,
+	Example: `  plivo stt transcribe --file call.wav --language en --yes
   plivo stt transcribe --file call.mp3 --language multi --languages hi,en --keyterm "Plivo,Mayna" --yes
   plivo stt transcribe --file call.ulaw --encoding mulaw --sample-rate 8000 --language hi --yes`,
 	Args: cobra.NoArgs,
@@ -120,6 +114,11 @@ func runSTTTranscribe(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	if apiErr != nil {
+		// A 5xx or 408 can come back after Plivo did the work and billed it.
+		if apiErr.StatusCode >= 500 || apiErr.StatusCode == http.StatusRequestTimeout {
+			apiErr.Retryable = false
+			apiErr.Hint = "The request may have been billed, and sending it again may bill it again."
+		}
 		return apiErr
 	}
 	if client.DryRun {
@@ -166,7 +165,8 @@ func sttReadAudio() (api.BinaryBody, error) {
 	switch kind := http.DetectContentType(data); {
 	case kind == "audio/wave":
 		audio.ContentType = "audio/wav"
-	case kind == "audio/mpeg" || strings.EqualFold(filepath.Ext(sttFile), ".mp3"): // an MP3 with no ID3 tag is not detected
+	case kind == "audio/mpeg" || strings.EqualFold(filepath.Ext(sttFile), ".mp3"),
+		sttEncoding == "" && len(data) > 1 && data[0] == 0xff && data[1]&0xe6 == 0xe2: // an MP3 frame, with no ID3 tag
 		audio.ContentType = "audio/mpeg"
 	}
 	return audio, nil

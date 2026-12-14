@@ -3850,19 +3850,14 @@ plivo stt models
 
 Turn an audio file into text (billed per second of audio)
 
-Turn a recording into text.
+Turn a recording into text. It is billed per second of audio, so it needs --yes;
+--dry-run prints the request and sends nothing. --file is WAV, MP3 or raw
+samples, up to 8 MiB (- reads stdin); raw samples need --encoding and
+--sample-rate. Without --timeout, transcribe waits up to two minutes.
 
-Batch speech-to-text is billed per second of audio, so it needs --yes; --dry-run
-prints the request and sends nothing. --file is a WAV or MP3 file, or raw
-samples, up to 8 MiB (- reads stdin). Raw samples need --encoding and
---sample-rate. Ogg, WebM, FLAC and MP4 are not supported. Without --timeout,
-transcribe waits up to two minutes.
-
---language is the language of the audio and is never detected: without it the
-audio is read as Hindi. For speech that mixes languages, use --language multi
-and name up to four in --languages. plivo stt models lists the codes.
-
-A stereo file gets one transcript per channel.
+--language is never detected: without it the audio is read as Hindi. For speech
+that mixes languages, use --language multi and name up to four in --languages.
+plivo stt models lists the codes. A stereo file gets one transcript per channel.
 
 ```
 plivo stt transcribe [flags]
@@ -3871,7 +3866,6 @@ plivo stt transcribe [flags]
 Examples:
 
 ```
-  plivo stt transcribe --file call.wav --language en --dry-run
   plivo stt transcribe --file call.wav --language en --yes
   plivo stt transcribe --file call.mp3 --language multi --languages hi,en --keyterm "Plivo,Mayna" --yes
   plivo stt transcribe --file call.ulaw --encoding mulaw --sample-rate 8000 --language hi --yes
