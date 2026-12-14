@@ -449,7 +449,8 @@ func qaUnreferenced(path string) bool {
 // qaDocsRequests are requests as the API docs define them where the SDK has
 // none or takes fewer parameters: SIP trunking (sip-trunking/api), Speak's
 // voice and DTMF's leg (voice/api/calls), the compliance update
-// (numbers/compliance, a form), and text-to-speech (models/text-to-speech/api).
+// (numbers/compliance, a form), text-to-speech (models/text-to-speech/api)
+// and speech-to-text (models/speech-to-text/api).
 var qaDocsRequests = func() []qaSDKRequest {
 	trunk := []string{"name", "trunk_direction", "trunk_status", "secure", "ipacl_uuid", "credential_uuid", "primary_uri_uuid", "fallback_uri_uuid"}
 	credential := []string{"name", "username", "password"}
@@ -474,6 +475,7 @@ var qaDocsRequests = func() []qaSDKRequest {
 		{"POST", "Call/{}/DTMF", []string{"leg"}},
 		{"PATCH", "PhoneNumber/Compliance/{}", none},
 		{"POST", "TTS", []string{"voice_id", "text", "model_id", "language", "text_normalization", "output_format", "pace", "volume", "pronunciation_dictionary_id", "seed", "continuation"}},
+		{"GET", "STT/Models", none},
 		{"GET", "TTS/Voices", []string{"language", "gender"}},
 		{"GET", "TTS/Voices/{}", none},
 		{"GET", "TTS/Usage", none},

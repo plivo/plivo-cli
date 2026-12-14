@@ -141,7 +141,8 @@ const (
 )
 
 // BinaryBody, passed as Do's out, takes a 2xx body as it came, for an answer
-// that is not JSON (synthesized audio), and asks for any content type.
+// that is not JSON (synthesized audio), and asks for any content type. Passed as
+// Do's body, it is sent as it is (a recording), and previews show its size only.
 type BinaryBody struct {
 	Data        []byte
 	ContentType string
@@ -249,7 +250,7 @@ func (c *Client) BuddyURL(path string) string {
 
 // Do executes an HTTP request with basic auth and JSON encoding.
 //
-// If body is non-nil it is marshalled to JSON.
+// If body is non-nil it is marshalled to JSON, but a BinaryBody goes as it is.
 // queryParams (if non-nil and non-empty) are appended to the URL.
 // On success (2xx), response is unmarshalled into out (if non-nil).
 // On API error (>=400) or a redirect, returns an *APIError with no Go error.
@@ -269,7 +270,12 @@ func (c *Client) Do(method, fullURL string, body any, queryParams url.Values, ou
 
 	var bodyReader io.Reader
 	var bodyBytes []byte
-	if body != nil {
+	contentType := "application/json"
+	upload, isUpload := body.(BinaryBody)
+	if isUpload {
+		contentType = upload.ContentType
+		bodyReader = bytes.NewReader(upload.Data)
+	} else if body != nil {
 		b, err := json.Marshal(body)
 		if err != nil {
 			return nil, fmt.Errorf("marshal body: %w", err)
@@ -280,6 +286,9 @@ func (c *Client) Do(method, fullURL string, body any, queryParams url.Values, ou
 
 	if c.DryRun {
 		fmt.Fprintf(os.Stderr, "[dry-run] %s %s\n", method, redact.URL(fullURL))
+		if isUpload {
+			fmt.Fprintf(os.Stderr, "  body: %d bytes of %s\n", len(upload.Data), contentType)
+		}
 		if len(bodyBytes) > 0 {
 			// Redacted: --dry-run is routinely pasted into tickets and chat.
 			safe := redact.Body(bodyBytes)
@@ -309,7 +318,7 @@ func (c *Client) Do(method, fullURL string, body any, queryParams url.Values, ou
 		return nil, err
 	}
 	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", contentType)
 	}
 	bin, wantBinary := out.(*BinaryBody)
 	if wantBinary {

@@ -1174,6 +1174,35 @@ type TTSUsage struct {
 	Routes map[string]TTSUsageRoute `json:"routes"`
 }
 
+// STTModel is one model in /Account/{id}/STT/Models/.
+type STTModel struct {
+	ModelID   string   `json:"model_id"`
+	Languages []string `json:"languages"`
+}
+
+type STTModelList struct {
+	RawBody
+	APIID   string     `json:"api_id"`
+	Meta    ListMeta   `json:"meta"`
+	Objects []STTModel `json:"objects"`
+}
+
+// STTChannel is the transcript of one audio channel.
+type STTChannel struct {
+	Transcript string  `json:"transcript"`
+	Confidence float64 `json:"confidence"`
+}
+
+// STTTranscript is the answer of POST /Account/{id}/STT/. The raw body also
+// holds utterances and language_spans when they were asked for.
+type STTTranscript struct {
+	RawBody
+	APIID    string       `json:"api_id"`
+	Duration float64      `json:"duration"`
+	Language string       `json:"language"`
+	Channels []STTChannel `json:"channels"`
+}
+
 // Price is a rate as the API sends it: a string such as "0.08000", or "" when
 // it sends null.
 type Price string
