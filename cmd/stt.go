@@ -115,7 +115,8 @@ func runSTTTranscribe(cmd *cobra.Command, args []string) error {
 	if apiErr != nil {
 		// A 5xx or 408 can come back after Plivo did the work and billed it. "At
 		// capacity" is a refusal: nothing was transcribed or billed.
-		if (apiErr.StatusCode >= 500 || apiErr.StatusCode == http.StatusRequestTimeout) && !strings.Contains(apiErr.Message, "at capacity") {
+		refused := apiErr.StatusCode == http.StatusServiceUnavailable && strings.Contains(apiErr.Message, "at capacity")
+		if !refused && (apiErr.StatusCode >= 500 || apiErr.StatusCode == http.StatusRequestTimeout) {
 			apiErr.Retryable = false
 			apiErr.Hint = "The request may have been billed, and sending it again may bill it again."
 		}
@@ -125,7 +126,7 @@ func runSTTTranscribe(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 	if len(t.Channels) == 0 {
-		e := clierr.Upstream("Plivo returned no transcript")
+		e := clierr.Upstream(fmt.Sprintf("Plivo returned no transcript: %.200s", t.Raw()))
 		e.Retryable, e.Hint = false, "The request was sent and may have been billed."
 		return e
 	}
@@ -170,9 +171,7 @@ func sttReadAudio() (api.BinaryBody, error) {
 	switch kind := http.DetectContentType(data); {
 	case kind == "audio/wave":
 		audio.ContentType = "audio/wav"
-	case kind == "audio/mpeg" || strings.EqualFold(filepath.Ext(sttFile), ".mp3"),
-		// an MP3 frame header, with no ID3 tag; quiet mu-law can start like one, so the bit and sample rates must be valid
-		sttEncoding == "" && len(data) > 2 && data[0] == 0xff && data[1]&0xe6 == 0xe2 && data[2] < 0xf0 && data[2]&0x0c != 0x0c:
+	case kind == "audio/mpeg" || strings.EqualFold(filepath.Ext(sttFile), ".mp3"):
 		audio.ContentType = "audio/mpeg"
 	}
 	return audio, nil
@@ -188,7 +187,7 @@ func sttQuery(cmd *cobra.Command, contentType string) (url.Values, error) {
 	}
 	// Read at the API's defaults, 8 kHz phone audio would come back as noise, and billed.
 	if contentType == "application/octet-stream" && (sttEncoding == "" || sttSampleRate <= 0) {
-		return nil, clierr.BadInput("the audio is not a WAV or MP3 file; raw samples need --encoding and --sample-rate")
+		return nil, clierr.BadInput("the audio is not a WAV or MP3 file; raw samples need --encoding and --sample-rate, and an MP3 with no ID3 tag needs a .mp3 file name")
 	}
 	q := url.Values{}
 	for flag, kv := range map[string][2]string{

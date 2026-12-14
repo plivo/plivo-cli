@@ -56,7 +56,6 @@ func TestSTTTranscribe_sendsTheFileAsItIs(t *testing.T) {
 	}{
 		{"a.bin", sttWAV, "audio/wav", "language=en", []string{"--language", "en"}},
 		{"a.mp3", "\xff\xfb\x90\x00", "audio/mpeg", "", nil},
-		{"a.bin", "\xff\xfb\x90\x00", "audio/mpeg", "", nil},
 		{"a.bin", "ID3\x04tag", "audio/mpeg", "", nil},
 		{"a.ulaw", "\xff\xff\x7f", "application/octet-stream", "channels=2&encoding=mulaw&sample_rate=8000",
 			[]string{"--encoding", "mulaw", "--sample-rate", "8000", "--channels", "2"}},
@@ -96,7 +95,7 @@ func TestSTTTranscribe_refusedBeforeAnyRequest(t *testing.T) {
 		"empty":                    {"--file", sttTestFile(t, "b.wav", ""), "--yes"},
 		"8 MiB":                    {"--file", big, "--yes"},
 		"--encoding and --sample-": {"--file", raw, "--encoding", "mulaw", "--yes"},
-		"not a WAV or MP3 file":    {"--file", sttTestFile(t, "quiet.ulaw", "\xff\xfb\x7f\xfe"), "--yes"},
+		"not a WAV or MP3 file":    {"--file", sttTestFile(t, "quiet.ulaw", "\xff\xfb\x7a\xfe"), "--yes"},
 		"not one of linear16":      {"--file", raw, "--encoding", "opus", "--sample-rate", "8000", "--yes"},
 		"needs --language multi":   {"--file", wav, "--languages", "hi,en", "--yes"},
 		"no such file":             {"--file", wav + ".missing", "--yes"},
@@ -122,8 +121,9 @@ func TestSTTTranscribe_dryRunShowsTheSizeNotTheAudio(t *testing.T) {
 func TestSTTTranscribe_retryOnlyWhenNotBilled(t *testing.T) {
 	wav := sttTestFile(t, "a.wav", sttWAV)
 	for answer, retry := range map[string]bool{
-		`502 {"error": "no node"}`: false,
-		`200 {"api_id": "a1"}`:     false,
+		`502 {"error": "no node"}`:                                      false,
+		`200 {"api_id": "a1"}`:                                          false,
+		`500 {"error": "at capacity"}`:                                  false,
 		`503 {"error": "speech-to-text is at capacity, retry shortly"}`: true,
 	} {
 		setFakeCreds(t)
