@@ -5,13 +5,6 @@ All notable changes to the Plivo CLI are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-### Added
-
-- `plivo stt transcribe --file` turns a recording into text, billed per second
-  of audio, and `plivo stt models` lists the models and their languages.
-
 ## [1.5.1] - 2026-12-10
 
 ### Added
