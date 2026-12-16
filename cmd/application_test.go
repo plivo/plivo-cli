@@ -10,7 +10,7 @@ import (
 )
 
 // --sip-auth-type sends the UUIDs its type takes, and every mismatch is refused
-// before any request.
+// before any request. --fallback-answer-url is sent beside the other fields.
 func TestApplicationUpdate_sipAuth(t *testing.T) {
 	setFakeCreds(t)
 	srv, hits := startAPIServer(t, 200, "application/json", `{}`)
@@ -21,6 +21,7 @@ func TestApplicationUpdate_sipAuth(t *testing.T) {
 		{"--sip-auth-type credential --credential c1", `{"credential_uuid":"c1","sip_auth_type":"credential"}`, ""},
 		{"--sip-auth-type ip_acl_and_credential --ip-acl a1 --credential c1 --app-name x",
 			`{"app_name":"x","credential_uuid":"c1","ip_acl_uuid":"a1","sip_auth_type":"ip_acl_and_credential"}`, ""},
+		{"--fallback-answer-url https://example.com/f --app-name x", `{"app_name":"x","fallback_answer_url":"https://example.com/f"}`, ""},
 		{"--sip-auth-type token", "", `unknown value "token". Allowed values: "ip_acl", "credential", "ip_acl_and_credential", "none"`},
 		{"--sip-auth-type none", `{"sip_auth_type":""}`, ""},
 		{"--sip-auth-type none --ip-acl a1", "", "--ip-acl: can't be used with --sip-auth-type none"},
