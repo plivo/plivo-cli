@@ -30,7 +30,7 @@ Start here when the call was answered by the Plivo agent package (an app with an
 
 | What you see | Cause | Fix |
 |---|---|---|
-| The caller hears an error or nothing, and the agent's terminal shows 403 on `/answer` | `PUBLIC_URL` is not the address Plivo called: the temporary link changed, or one of the two has a trailing slash or another path | Set `PUBLIC_URL` to the app's answer URL without `/answer` and without a slash, restart the agent, update the app's answer URL if the link changed |
+| The caller hears an error or nothing, and the agent's terminal shows 403 on `/answer` | `PUBLIC_URL` is not the address Plivo called: the temporary link changed, or one of the two has a trailing slash or another path | Restart the agent with `PUBLIC_URL` set to the app's answer URL without `/answer` and without a slash; update the app's answer URL if the link changed |
 | The stream closes at once with code 1008 | The package is older than 0.2.1 and refuses the `wss://` signature Plivo uses | `.venv/bin/pip install -U plivo-voice-agent`, restart the agent |
 | The call connects, then silence | A model key is missing or wrong | Check the key names in `.env` (names only), then run the agent with `LOGURU_LEVEL=DEBUG` to read the provider's error |
 | `KeyError` at start | `.env` was not loaded into the shell | Start it with `( set -a; . ./.env; set +a; .venv/bin/python voice_agent.py )` |

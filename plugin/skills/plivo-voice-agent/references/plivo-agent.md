@@ -20,7 +20,7 @@ It serves on port 8000: `/answer` (the answer XML, GET or POST), `/ws` (the audi
 - Sarvam + OpenAI: extras `sarvam,openai`; keys `SARVAM_API_KEY` and `OPENAI_API_KEY`. Take the Sarvam import and settings from `plivo docs show voice-agents/audio-streaming/integration-guides/pipecat/sarvam-openai`.
 - Other: `plivo docs show voice-agents/audio-streaming/integration-guides/pipecat/choose-models` lists them (if it is not found, `plivo docs search "pipecat models"`). Each service is a Pipecat extra, `pipecat-ai[<extra>]`, and its own key name.
 
-Always `PUBLIC_URL`, `PLIVO_AUTH_ID` and `PLIVO_AUTH_TOKEN` too (the token is what the signature check uses; the ID is for the Koyal voice). Their values are on the first page of the Plivo console.
+Always `PLIVO_AUTH_ID` and `PLIVO_AUTH_TOKEN` too (the token is what the signature check uses; the ID is for the Koyal voice): their values are on the first page of the Plivo console. `PUBLIC_URL` goes on the start command (step 5), not in `.env`.
 
 ## 3. Install
 
@@ -75,7 +75,7 @@ if __name__ == "__main__":
 
 Another model pair changes the two imports and the two `lambda` lines (step 2). The agent speaks with Koyal unless a `tts=` argument is given.
 
-Keys: the user writes them into `.env` with an editor, never in chat. Tell them the names to add (step 2's keys plus `PUBLIC_URL=` left empty for now); never read, print or ask for a value. Check names only, one at a time, each prints `set` or `missing`:
+Keys: the user writes them into `.env` with an editor, never in chat. Tell them the names to add (step 2's keys); never read, print or ask for a value. Check names only, one at a time, each prints `set` or `missing`:
 
 ```bash
 for k in PLIVO_AUTH_ID PLIVO_AUTH_TOKEN DEEPGRAM_API_KEY OPENAI_API_KEY; do grep -qE "^$k=.+" .env && echo "$k set" || echo "$k missing"; done
@@ -85,17 +85,13 @@ India: an Indian number needs KYC accepted first (`india.md`). Where the agent r
 
 ## 5. The temporary link, then start the agent
 
-"The temporary link" in `streaming.md`, on port 8000 (the agent starts after `PUBLIC_URL` is set, and `PORT=<n>` moves it). Put the link into `.env` as `PUBLIC_URL`, replacing that one line only, with no slash at the end. It is not a secret, so you may write it, without printing the file:
+"The temporary link" in `streaming.md`, on port 8000 (the agent starts after `PUBLIC_URL` is set, and `PORT=<n>` moves it). Pass the link on the start command as `PUBLIC_URL`, with no slash at the end: it is not a secret, and `.env` stays the user's alone. A `PUBLIC_URL=` line already in `.env` is overridden. Start the agent in the background and keep it running until the test is over:
 
 ```bash
-python3 -c 'import re,sys,pathlib; p=pathlib.Path(".env"); s=re.sub(r"(?m)^PUBLIC_URL=.*\n?", "", p.read_text() if p.exists() else ""); p.write_text(s + ("" if s.endswith("\n") or not s else "\n") + "PUBLIC_URL=" + sys.argv[1] + "\n")' "https://<the link>"
+( set -a; . ./.env; set +a; PUBLIC_URL=https://<the link> exec .venv/bin/python voice_agent.py )
 ```
 
-Each new link needs the line, the agent restart and the app's answer URL changed again. Start the agent in the background and keep it running until the test is over:
-
-```bash
-( set -a; . ./.env; set +a; exec .venv/bin/python voice_agent.py )
-```
+Each new link needs this restart with the new address and the app's answer URL changed again.
 
 The terminal prints one line when a call connects and one when it ends; the prompt and what is said are not logged.
 
@@ -124,11 +120,11 @@ Only when the user asked for outgoing calls or says yes to this:
 Yes: the Your phone question (SKILL.md) and `india.md` for an Indian phone. Then, with the user's yes to each:
 
 1. Stop the agent. In `voice_agent.py` change `DIRECTION = "inbound"` to `"outbound"` (show the one-line change; edit it with their yes).
-2. `.env` needs `PLIVO_NUMBER=<the Plivo number it calls from>` (not a secret: add it yourself, same way as `PUBLIC_URL`).
+2. The dial command takes `PLIVO_NUMBER`, the Plivo number it calls from, inline (not a secret, and `.env` stays untouched).
 3. Start the agent again (step 5), then show the command and ask the Call question (SKILL.md), then run it once:
 
 ```bash
-( set -a; . ./.env; set +a; .venv/bin/python voice_agent.py <+phone> )      # prints Plivo's request id
+( set -a; . ./.env; set +a; PUBLIC_URL=https://<the link> PLIVO_NUMBER=<+Plivo number> exec .venv/bin/python voice_agent.py <+phone> )      # prints Plivo's request id
 ```
 
 Check the record as in "Check the call record" (`streaming.md`). To answer incoming calls again, set `DIRECTION` back and restart.
@@ -136,7 +132,7 @@ Check the record as in "Check the call record" (`streaming.md`). To answer incom
 ## 9. Finish
 
 - Headline: the agent answered a real call, and the call record, the agent's log lines and the user agree; any direction not tested is "not known".
-- Built: `voice_agent.py`, `.venv`, the lines added to `.env`, the app and the link, each with its rollback. Stop the agent and the temporary link when the test is over.
-- "The agent answers only while it and the temporary link run. A new link changes `PUBLIC_URL` and the app's answer URL."
+- Built: `voice_agent.py`, `.venv`, the app and the link, each with its rollback (the keys in `.env` are the user's). Stop the agent and the temporary link when the test is over.
+- "The agent answers only while it and the temporary link run. A new link changes `PUBLIC_URL` on the start command and the app's answer URL."
 - Going live: `go-live.md` (a stable address instead of the temporary link).
 - Docs: `plivo docs show voice-agents/audio-streaming/integration-guides/pipecat/overview`.

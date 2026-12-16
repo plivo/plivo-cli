@@ -215,7 +215,7 @@ var shippedFileDigests = map[string]map[string][]string{
 			"d8ae974292ee51c5caea57497d44279651f72ab136186cad7bc0c267ce849a21",
 		},
 		"references/debugging.md": {
-			"212cb1728df1e3a3424b55089d627c2c85681b9ac13c6ac95e104ce50edb8dfc",
+			"bf20ea1a51e372ef4fc5dfb6050577874fbe4ffe68e086feba1cd0962b0c20cb",
 			"e74600349d19693d689952c6a96f917f96e5276408702d4d7a1d357962497fc8",
 		},
 		"references/echo-test.md": {
@@ -229,7 +229,7 @@ var shippedFileDigests = map[string]map[string][]string{
 			"fdfd88b799ddd2508348030179710551f8a5070ad6373ff252b62c11d1c0e7a7",
 		},
 		"references/go-live.md": {
-			"57b12f96c86b251fc9804bd7a6571b9e5216b6831f3d8d91acc7a2fa5f48bd7f",
+			"0f47fb5f9475c05b732fc24b2174c6fa91278d3949a30586c3a1833a91dc441c",
 			"b00ea94ad2db8b0861e5b49a357b4c01de2044e90ba41e67ee65692886c584d3",
 		},
 		"references/india.md": {
@@ -237,7 +237,7 @@ var shippedFileDigests = map[string]map[string][]string{
 			"e8a17714bb2ca0a8a436d416d200078d77e554109104c27b2ca22ee9add9552e",
 		},
 		"references/plivo-agent.md": {
-			"c365b3f481dccccd806091eb879348798b95091cc10475b7943953e879192b7f",
+			"9f695d8cd0d3745ee496a2172c91d1dee02dda92d23fa9a2a853cb027ee9d7a2",
 		},
 		"references/setup.md": {
 			"4866b1a88bc6158366b04ed8e8254ec9be25eea24953094e3c789c65027e698a",
