@@ -4522,15 +4522,15 @@ Flags:
       --from string                                   source number (E.164), must be on your account (required)
       --hangup-url string                             URL hit when call ends
       --machine-detection string                      answering-machine detection: true|hangup (off when omitted)
-      --machine-detection-answer-time int             total time in ms allotted to the analysis (100-45000)
-      --machine-detection-initial-greeting int        longest initial greeting in ms to analyze (1000-5000)
-      --machine-detection-initial-silence int         silence in ms at the start of the answer before the call is classified (2000-10000)
-      --machine-detection-maximum-speech-length int   longest speech in ms to analyze before deciding (1000-6000)
-      --machine-detection-maximum-words int           most words to listen for before deciding, a count not ms (2-10)
-      --machine-detection-method string               HTTP method for --machine-detection-url: GET|POST (Plivo's default: POST)
-      --machine-detection-silence int                 silence in ms after speech that ends the greeting (500-5000)
-      --machine-detection-time int                    time in ms to analyze the call for a machine (2000-10000; Plivo's default: 5000)
-      --machine-detection-url string                  webhook Plivo calls with the machine-detection result
+      --machine-detection-answer-time int             total time in ms allotted to the analysis (100-45000) (used with --machine-detection)
+      --machine-detection-initial-greeting int        longest initial greeting in ms to analyze (1000-5000) (used with --machine-detection)
+      --machine-detection-initial-silence int         silence in ms at the start of the answer before the call is classified (2000-10000) (used with --machine-detection)
+      --machine-detection-maximum-speech-length int   longest speech in ms to analyze before deciding (1000-6000) (used with --machine-detection)
+      --machine-detection-maximum-words int           most words to listen for before deciding, a count not ms (2-10) (used with --machine-detection)
+      --machine-detection-method string               HTTP method for --machine-detection-url: GET|POST (used with --machine-detection; Plivo's default: POST)
+      --machine-detection-silence int                 silence in ms after speech that ends the greeting (500-5000) (used with --machine-detection)
+      --machine-detection-time int                    time in ms to analyze the call for a machine (2000-10000; Plivo's default: 5000) (used with --machine-detection)
+      --machine-detection-url string                  webhook Plivo calls with the machine-detection result (used with --machine-detection)
       --ring-url string                               URL hit when call starts ringing
       --to string                                     destination: an E.164 number or a sip: URI, or several joined with < (required)
 ```

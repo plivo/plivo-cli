@@ -4,7 +4,7 @@ Read this when the Agent answer is "Plivo agent". Rules, card, consent wording a
 
 `plivo-voice-agent` is Plivo's Python package for a phone agent. It answers the call, runs the conversation and hangs up. The user picks the speech-to-text and language models and writes a short prompt; the voice is Koyal, Plivo's own, with no extra key. It needs Python 3.12 to 3.14 and Pipecat 1.18 or later (0.2.1 or later: earlier versions refuse the call's audio, which Plivo has signed over its `wss://` address since 23 Nov 2026).
 
-It serves on port 8000: `/answer` (the answer XML, GET or POST), `/ws` (the audio) and `/health` (no signature). It refuses any request without a valid Plivo signature (403 on `/answer`, close code 1008 on `/ws`), so the temporary link is safe to leave up while you test. That check uses `PUBLIC_URL`, so it must be exactly the address Plivo calls, with no slash at the end. Never turn the check off to make a test pass.
+It serves on port 8000: `/answer` (the answer XML, GET or POST), `/ws` (the audio) and `/health` (no signature). It refuses any request without a valid Plivo signature (403 on `/answer`, and 403 on the `/ws` upgrade), so the temporary link is safe to leave up while you test. That check uses `PUBLIC_URL`, so it must be exactly the address Plivo calls, with no slash at the end. Never turn the check off to make a test pass.
 
 ## 1. Find Python
 
@@ -24,7 +24,7 @@ Always `PLIVO_AUTH_ID` and `PLIVO_AUTH_TOKEN` too (the token is what the signatu
 
 ## 3. Install
 
-Already set up (a `.venv` where `.venv/bin/pip show plivo-voice-agent` prints 0.2.1 or later, and a Python file with `from plivo_agent import Agent`): skip this step and step 4's file, say so in one line, and go on with step 4's key check. Otherwise ask:
+Already set up (a `.venv` where `.venv/bin/python -c "from importlib.metadata import version; print(version('plivo-voice-agent'))"` prints 0.2.1 or later, and a Python file with `from plivo_agent import Agent`): skip this step and step 4's file, say so in one line, and go on with step 4's key check. Otherwise ask:
 
 | Header | Question | Options |
 |---|---|---|
@@ -33,15 +33,18 @@ Already set up (a `.venv` where `.venv/bin/pip show plivo-voice-agent` prints 0.
 Install it:
 
 ```bash
-test -d .venv || <python> -m venv .venv                                         # the interpreter from step 1
-.venv/bin/python --version                                                      # must print 3.12, 3.13 or 3.14
-.venv/bin/pip install "plivo-voice-agent>=0.2.1" "pipecat-ai[deepgram,openai]"   # the extras from the Models answer
-.venv/bin/pip show plivo-voice-agent | grep -i '^version'                      # 0.2.1 or later
+test -d .venv || <python> -m venv .venv    # the interpreter from step 1
+.venv/bin/python --version                 # must print 3.12, 3.13 or 3.14
 ```
 
-These commands are for macOS, Linux and Git Bash; on Windows the venv's programs are in `.venv/Scripts/` (`python`, `pip`) and not `.venv/bin/`.
+A `.venv` that already exists on another Python (the version line is wrong): say so, ask before replacing it, never delete it, and do not install into it. Otherwise:
 
-A `.venv` that already exists on another Python (the version line above is wrong): say so and ask before replacing it; never delete it.
+```bash
+.venv/bin/python -m pip install "plivo-voice-agent>=0.2.1" "pipecat-ai[deepgram,openai]"   # the extras from the Models answer
+.venv/bin/python -c "from importlib.metadata import version; print(version('plivo-voice-agent'))"   # 0.2.1 or later
+```
+
+These commands are for macOS, Linux and Git Bash; on Windows the venv's programs are in `.venv/Scripts/` (`python`) and not `.venv/bin/`. A `.venv` made by `uv venv` has no pip: install with `uv pip install --python .venv/bin/python "plivo-voice-agent>=0.2.1" "pipecat-ai[deepgram,openai]"`.
 
 Check that `.env` is in `.gitignore` (`grep -qsx '.env' .gitignore`): when it is not, tell the user to add it before they save a key; do not edit their `.gitignore`.
 
@@ -51,7 +54,6 @@ Ask in plain text: "What should the agent do on a call? One or two sentences." W
 
 ```python
 import os
-import sys
 
 from pipecat.services.deepgram.stt import DeepgramSTTService
 from pipecat.services.openai.llm import OpenAILLMService
@@ -60,7 +62,7 @@ from plivo_agent import Agent
 
 PROMPT = """<the user's sentence>"""
 
-# "inbound" answers calls. "outbound" places them: python voice_agent.py +<phone>
+# "inbound" greets as the one who was called; "outbound" greets as the caller (step 8).
 DIRECTION = "inbound"
 
 agent = Agent(
@@ -72,10 +74,7 @@ agent = Agent(
 )
 
 if __name__ == "__main__":
-    if len(sys.argv) == 1:
-        agent.run()
-    else:
-        print("Plivo request", agent.call(sys.argv[1], from_number=os.environ["PLIVO_NUMBER"]))
+    agent.run()
 ```
 
 Another model pair changes the two imports and the two `lambda` lines (step 2). The agent speaks with Koyal unless a `tts=` argument is given.
@@ -90,16 +89,16 @@ India: an Indian number needs KYC accepted first (`india.md`). Where the agent r
 
 ## 5. The temporary link, then start the agent
 
-"The temporary link" in `streaming.md`, on port 8000 (the agent starts after `PUBLIC_URL` is set, and `PORT=<n>` moves it). Pass the link on the start command as `PUBLIC_URL`, with no slash at the end: it is not a secret, and `.env` stays the user's alone. A `PUBLIC_URL=` line already in `.env` is overridden. The echo test's link (port 8765) cannot be reused: stop it and start a new link on port 8000. Start the agent in the background, into a log, and keep it running until the test is over:
+"The temporary link" in `streaming.md`, on port 8000 (the agent starts after `PUBLIC_URL` is set, and `PORT=<n>` moves it): Cloudflare or ngrok only, because `streams forward` serves its own XML and not this agent's `/answer`; skip its "Check through the link", step 6 replaces it. Pass the link on the start command as `PUBLIC_URL`, with no slash at the end: it is not a secret, and `.env` stays the user's alone. A `PUBLIC_URL=` line already in `.env` is overridden. The echo test's link (port 8765) cannot be reused: stop it and start a new link on port 8000. Start the agent in the background, into a log, and keep it running until the test is over:
 
 ```bash
 ( set -a; . ./.env; set +a; PUBLIC_URL=https://<the link> exec .venv/bin/python voice_agent.py ) > agent.log 2>&1 &
-grep -c "Uvicorn running" agent.log        # wait for 1 (a few seconds); 0 after 30 seconds: read agent.log, see debugging.md
+grep -c "Uvicorn running" agent.log        # 0 (exit 1) until it is up, then 1: run it again every few seconds; still 0 after 30 seconds: read agent.log, see debugging.md
 ```
 
 Each new link needs this restart with the new address and the app's answer URL changed again.
 
-The log has one `Call <id> connected` line when a call connects and `Call ended` when it ends; the prompt and what is said are not logged. After the test call, `grep -cE 'Call [^ ]+ connected' agent.log` should print 1. `agent.log` holds call IDs: say so, and delete it with the rest at the end.
+The log has one `Call <id> connected` line when a call connects and `Call ended` when it ends; the prompt and what is said are not logged. After the test call, `grep -cE 'Call [^ ]+ connected' agent.log` should print 1. `agent.log` holds call IDs: say so, and offer to delete it with the rest at the end.
 
 ## 6. Free checks (no call, no AI services)
 
@@ -123,19 +122,15 @@ Only when the user asked for outgoing calls or says yes to this:
 
 | Header | Question | Options |
 |---|---|---|
-| Outbound | Make the agent call your phone once? It stops answering incoming calls while it does. | Yes, call me · Not now |
+| Outbound | Make the agent call your phone once? Until you switch it back, an incoming caller hears the outgoing greeting. | Yes, call me · Not now |
 
 Yes: the Your phone question (SKILL.md) and `india.md` for an Indian phone. Then, with the user's yes to each:
 
-1. Stop the agent. In `voice_agent.py` change `DIRECTION = "inbound"` to `"outbound"` (show the one-line change; edit it with their yes).
-2. The dial command takes `PLIVO_NUMBER`, the Plivo number it calls from, inline (not a secret, and `.env` stays untouched).
-3. Start the agent again (step 5), then show the command and ask the Call question (SKILL.md), then run it once:
+1. Stop the agent. In `voice_agent.py` change `DIRECTION = "inbound"` to `"outbound"` (show the one-line change; edit it with their yes), and start it again (step 5). The call itself is placed with the CLI, so the agent needs no phone number.
+2. Run the readiness check, `plivo voice streams readiness --from <+Plivo number> --to <+phone> --answer-url <PUBLIC_URL>/answer --answer-method POST --xml-only -o json` (`streaming.md`, "Readiness"), and fix every `fail`. An Indian caller ID can only call Indian numbers (`india.md`).
+3. "Plivo calls the user" in "Test call" (`streaming.md`): preview `plivo voice calls make --from <+Plivo number> --to <+phone> --answer-url <PUBLIC_URL>/answer --answer-method POST --dry-run`, ask the Call question (SKILL.md), then run it once with `--yes`. Never run it again after a timeout or an error: a second run is a second billed call. Find the call instead: `plivo voice calls list --to <+phone> --limit 5 -o json`, take the one placed after the noted time, then "Check the call record" (`streaming.md`).
 
-```bash
-( set -a; . ./.env; set +a; PUBLIC_URL=https://<the link> PLIVO_NUMBER=<+Plivo number> exec .venv/bin/python voice_agent.py <+phone> )      # prints Plivo's request id
-```
-
-The command prints Plivo's request ID, not a call ID, and `calls get` does not know it yet. Before it, run the readiness check, `plivo voice streams readiness --from <+Plivo number> --to <+phone> --answer-url <PUBLIC_URL>/answer --answer-method POST --xml-only -o json` (`streaming.md`, "Readiness"), and fix every `fail`. An Indian caller ID can only call Indian numbers (`india.md`). Never run the dial command again after a timeout or an error: a second run is a second billed call. Find the call instead: `plivo voice calls list --to <+phone> --limit 5 -o json`, take the one placed after the noted time, then "Check the call record" (`streaming.md`). To answer incoming calls again, set `DIRECTION` back and restart.
+To answer incoming calls again, set `DIRECTION` back to `"inbound"` and restart.
 
 ## 9. Finish
 

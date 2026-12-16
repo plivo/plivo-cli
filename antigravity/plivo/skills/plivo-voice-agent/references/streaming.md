@@ -95,7 +95,7 @@ curl -s http://127.0.0.1:4040/api/tunnels           # tunnels[].public_url
 - Each restart gives a new URL: update the app's answer URL after each one (below).
 - One tunnel serves one port: a WebSocket on another port needs its own.
 
-Check through the link: `curl -s -X <method> https://<tunnel><answer path>` returns XML whose `<Stream>` is a `wss://` URL Plivo can reach, and `plivo voice streams simulate --answer-url https://<tunnel><answer path> --answer-method <method> -o json` passes. An agent whose `/ws` checks no Plivo signature can be driven by anyone with the link: keep it up only while testing.
+Check through the link: `curl -s -X <method> https://<tunnel><answer path>` returns XML whose `<Stream>` is a `wss://` URL Plivo can reach, and `plivo voice streams simulate --answer-url https://<tunnel><answer path> --answer-method <method> --xml-only -o json` passes. An agent that checks Plivo's signature (the Plivo agent) answers a bare `curl` with 403: that is expected, and the signed `simulate` is the check. An agent whose `/ws` checks no Plivo signature can be driven by anyone with the link: keep it up only while testing.
 
 **Plivo CLI (`plivo voice streams forward`).** Offer it only when both hold: `plivo auth list` shows `credential` `key` for this profile (a 30-day sign-in is refused with `RAW_KEY_REQUIRED` before anything is sent), and a dedicated test app already exists (it changes an app; it does not create one). It is the easy way back in later sessions, because it re-points the app on every run.
 
