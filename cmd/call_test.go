@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"fmt"
 	"maps"
 	"net/http"
 	"slices"
@@ -151,5 +152,41 @@ func TestCallMake_refusesMachineDetectionNone(t *testing.T) {
 	err, _, _ := execCmd(t, "voice", "calls", "make", "--from", "+14155550100", "--to", "+14155550101", "--machine-detection", "none", "--dry-run")
 	if e, ok := err.(*clierr.Error); !ok || e.Code != clierr.CodeBadFlag || e.Context["flag"] != "machine-detection" {
 		t.Errorf("got %v, want BAD_FLAG on --machine-detection", err)
+	}
+}
+
+// The machine-detection flags go out under the API's field names, the numbers
+// as numbers, with or without --machine-detection. A number outside the
+// documented range (zero too) or a method the API does not take is refused
+// before any request.
+func TestCallMake_machineDetectionFlags(t *testing.T) {
+	setFakeCreds(t)
+	all := "--machine-detection-url https://example.com/m --machine-detection-method GET --machine-detection-time 4000 " +
+		"--machine-detection-maximum-speech-length 3000 --machine-detection-initial-silence 2500 --machine-detection-maximum-words 5"
+	for _, tc := range []struct{ flags, sent, refused string }{
+		{all, "initial_silence=2500 maximum_speech_length=3000 maximum_words=5 method=GET time=4000 url=https://example.com/m", ""},
+		{"--machine-detection-time 1999", "", "machine-detection-time"},
+		{"--machine-detection-maximum-words 0", "", "machine-detection-maximum-words"},
+		{"--machine-detection-method PUT", "", "machine-detection-method"},
+	} {
+		sent := serveFixture(t, `{"request_uuid":"r1"}`)
+		err, _, _ := execCmd(t, append([]string{"voice", "calls", "make", "--from", "+14155550100", "--to", "+14155550101", "--yes"}, strings.Fields(tc.flags)...)...)
+		calls, bodies := sent()
+		var got []string
+		for _, body := range bodies {
+			for k, v := range body {
+				if name, ok := strings.CutPrefix(k, "machine_detection_"); ok {
+					got = append(got, fmt.Sprintf("%s=%v", name, v))
+				}
+			}
+		}
+		slices.Sort(got)
+		e, isErr := err.(*clierr.Error)
+		switch {
+		case tc.refused == "" && (err != nil || len(calls) != 1 || strings.Join(got, " ") != tc.sent):
+			t.Errorf("%s: err %v, %d requests, sent %v; want %s", tc.flags, err, len(calls), got, tc.sent)
+		case tc.refused != "" && (!isErr || e.Code != clierr.CodeBadFlag || e.Context["flag"] != tc.refused || len(calls) != 0):
+			t.Errorf("%s: err %v, %d requests; want BAD_FLAG on --%s and none sent", tc.flags, err, len(calls), tc.refused)
+		}
 	}
 }

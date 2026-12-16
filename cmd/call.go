@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"strconv"
@@ -70,7 +71,26 @@ var (
 	callMakeHangupURL     string
 	callMakeRingURL       string
 	callMakeMachineDetect string
+	callMakeMachineURL    string
+	callMakeMachineMethod string
 )
+
+// callMachineMethods are the HTTP methods --machine-detection-method takes.
+var callMachineMethods = []string{"GET", "POST"}
+
+// callMakeMachineTuning are the integer machine-detection flags of calls make,
+// each sent as its API field when given, within the range the Make a Call
+// reference lists. usage takes that range as its two %d.
+var callMakeMachineTuning = []struct {
+	flag, field, usage string
+	min, max           int
+	val                int
+}{
+	{"machine-detection-time", "machine_detection_time", "time in ms to analyze the call for a machine (%d-%d; Plivo's default: 5000)", 2000, 10000, 0},
+	{"machine-detection-maximum-speech-length", "machine_detection_maximum_speech_length", "longest speech in ms to analyze before deciding (%d-%d)", 1000, 6000, 0},
+	{"machine-detection-initial-silence", "machine_detection_initial_silence", "silence in ms at the start of the answer before the call is classified (%d-%d)", 2000, 10000, 0},
+	{"machine-detection-maximum-words", "machine_detection_maximum_words", "most words to listen for before deciding, a count not ms (%d-%d)", 2, 10, 0},
+}
 
 // demoAnswerURL is Plivo's hello-world answer XML, the --answer-url default: a
 // static file, so it is fetched with GET.
@@ -92,7 +112,7 @@ func init() {
 	callListCmd.Flags().BoolVar(&callListLive, "live", false, "list the UUIDs of the calls in progress, not call records (takes no other list flag)")
 	callGetCmd.Flags().BoolVar(&callGetLive, "live", false, "get a call in progress, not its record (written once the call ends)")
 
-	callMakeCmd.Flags().StringVar(&callMakeFrom, "from", "", "source number (E.164) — must be on your account (required)")
+	callMakeCmd.Flags().StringVar(&callMakeFrom, "from", "", "source number (E.164), must be on your account (required)")
 	_ = callMakeCmd.MarkFlagRequired("from")
 	callMakeCmd.Flags().StringVar(&callMakeTo, "to", "", "destination: an E.164 number or a sip: URI, or several joined with < (required)")
 	_ = callMakeCmd.MarkFlagRequired("to")
@@ -102,6 +122,12 @@ func init() {
 	callMakeCmd.Flags().StringVar(&callMakeHangupURL, "hangup-url", "", "URL hit when call ends")
 	callMakeCmd.Flags().StringVar(&callMakeRingURL, "ring-url", "", "URL hit when call starts ringing")
 	callMakeCmd.Flags().StringVar(&callMakeMachineDetect, "machine-detection", "", "answering-machine detection: true|hangup (off when omitted)")
+	callMakeCmd.Flags().StringVar(&callMakeMachineURL, "machine-detection-url", "", "webhook Plivo calls with the machine-detection result")
+	callMakeCmd.Flags().StringVar(&callMakeMachineMethod, "machine-detection-method", "", "HTTP method for --machine-detection-url: "+oneOf(callMachineMethods)+" (Plivo's default: POST)")
+	for i := range callMakeMachineTuning {
+		t := &callMakeMachineTuning[i]
+		callMakeCmd.Flags().IntVar(&t.val, t.flag, 0, fmt.Sprintf(t.usage, t.min, t.max))
+	}
 	registerExplainFlag(callMakeCmd)
 
 	callTransferCmd.Flags().StringVar(&callTransferLegs, "legs", "aleg", "which leg(s) to act on: aleg|bleg|both")
@@ -475,6 +501,10 @@ func runCallMake(cmd *cobra.Command, args []string) error {
 	if err := validateEnum("machine-detection", &callMakeMachineDetect, "true", "hangup"); err != nil {
 		return err
 	}
+	machine, err := callMakeMachineFields(cmd)
+	if err != nil {
+		return err
+	}
 	client, _, err := getClient()
 	if err != nil {
 		return err
@@ -503,6 +533,7 @@ func runCallMake(cmd *cobra.Command, args []string) error {
 	if callMakeMachineDetect != "" {
 		body["machine_detection"] = callMakeMachineDetect
 	}
+	maps.Copy(body, machine)
 
 	proceed, dryRun, gerr := guardSpend(fmt.Sprintf("make outbound call from %s to %s", callMakeFrom, callMakeTo))
 	if !proceed {
@@ -538,6 +569,33 @@ func runCallMake(cmd *cobra.Command, args []string) error {
 		{"request_uuid", resp.RequestUUID},
 		{"message", resp.Message},
 	})
+}
+
+// callMakeMachineFields returns the machine-detection fields beyond
+// machine_detection that were given. The URL is sent as is, with or without
+// --machine-detection; a method or number the API does not take is refused
+// before any request.
+func callMakeMachineFields(cmd *cobra.Command) (map[string]any, error) {
+	if err := validateEnum("machine-detection-method", &callMakeMachineMethod, callMachineMethods...); err != nil {
+		return nil, err
+	}
+	fields := map[string]any{}
+	if callMakeMachineURL != "" {
+		fields["machine_detection_url"] = callMakeMachineURL
+	}
+	if callMakeMachineMethod != "" {
+		fields["machine_detection_method"] = callMakeMachineMethod
+	}
+	for _, t := range callMakeMachineTuning {
+		if !cmd.Flags().Changed(t.flag) {
+			continue
+		}
+		if t.val < t.min || t.val > t.max {
+			return nil, clierr.BadFlag(t.flag, fmt.Sprintf("must be between %d and %d, got %d", t.min, t.max, t.val))
+		}
+		fields[t.field] = t.val
+	}
+	return fields, nil
 }
 
 // validateCallParties refuses what the call API cannot dial, before anything is

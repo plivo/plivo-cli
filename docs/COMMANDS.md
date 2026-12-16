@@ -446,14 +446,15 @@ plivo account applications update <app_id> [flags]
 Flags:
 
 ```
-      --answer-method string   GET|POST
-      --answer-url string      new answer URL
-      --app-name string        new application name
-      --credential string      credential uuid from the SIP Authentication API, POST /SipAuth/Credential/ (not a plivo sip credentials one); with --sip-auth-type credential or ip_acl_and_credential
-      --hangup-url string      new hangup URL
-      --ip-acl string          IP access control list uuid from the SIP Authentication API, POST /SipAuth/IpAccessControlList/ (not a plivo sip ip-acl one); with --sip-auth-type ip_acl or ip_acl_and_credential
-      --message-url string     new message URL
-      --sip-auth-type string   how the app's SIP calls authenticate: ip_acl|credential|ip_acl_and_credential; none clears it
+      --answer-method string         GET|POST
+      --answer-url string            new answer URL
+      --app-name string              new application name
+      --credential string            credential uuid from the SIP Authentication API, POST /SipAuth/Credential/ (not a plivo sip credentials one); with --sip-auth-type credential or ip_acl_and_credential
+      --fallback-answer-url string   backup webhook if answer-url fails
+      --hangup-url string            new hangup URL
+      --ip-acl string                IP access control list uuid from the SIP Authentication API, POST /SipAuth/IpAccessControlList/ (not a plivo sip ip-acl one); with --sip-auth-type ip_acl or ip_acl_and_credential
+      --message-url string           new message URL
+      --sip-auth-type string         how the app's SIP calls authenticate: ip_acl|credential|ip_acl_and_credential; none clears it
 ```
 
 ---
@@ -4515,14 +4516,20 @@ plivo voice calls make [flags]
 Flags:
 
 ```
-      --answer-method string       GET|POST (default: GET for the hello demo, else Plivo's POST)
-      --answer-url string          URL returning PlivoXML to play on answer (default: Plivo's hello demo) (default "https://s3.amazonaws.com/static.plivo.com/answer.xml")
-      --explain                    narrate in plain English before executing
-      --from string                source number (E.164) — must be on your account (required)
-      --hangup-url string          URL hit when call ends
-      --machine-detection string   answering-machine detection: true|hangup (off when omitted)
-      --ring-url string            URL hit when call starts ringing
-      --to string                  destination: an E.164 number or a sip: URI, or several joined with < (required)
+      --answer-method string                          GET|POST (default: GET for the hello demo, else Plivo's POST)
+      --answer-url string                             URL returning PlivoXML to play on answer (default: Plivo's hello demo) (default "https://s3.amazonaws.com/static.plivo.com/answer.xml")
+      --explain                                       narrate in plain English before executing
+      --from string                                   source number (E.164), must be on your account (required)
+      --hangup-url string                             URL hit when call ends
+      --machine-detection string                      answering-machine detection: true|hangup (off when omitted)
+      --machine-detection-initial-silence int         silence in ms at the start of the answer before the call is classified (2000-10000)
+      --machine-detection-maximum-speech-length int   longest speech in ms to analyze before deciding (1000-6000)
+      --machine-detection-maximum-words int           most words to listen for before deciding, a count not ms (2-10)
+      --machine-detection-method string               HTTP method for --machine-detection-url: GET|POST (Plivo's default: POST)
+      --machine-detection-time int                    time in ms to analyze the call for a machine (2000-10000; Plivo's default: 5000)
+      --machine-detection-url string                  webhook Plivo calls with the machine-detection result
+      --ring-url string                               URL hit when call starts ringing
+      --to string                                     destination: an E.164 number or a sip: URI, or several joined with < (required)
 ```
 
 ---
