@@ -6,9 +6,9 @@ Read this when the Agent answer is "Plivo agent". Rules, card, consent wording a
 
 It serves on port 8000: `/answer` (the answer XML, GET or POST), `/ws` (the audio) and `/health` (no signature). It refuses any request without a valid Plivo signature (403 on `/answer`, close code 1008 on `/ws`), so the temporary link is safe to leave up while you test. That check uses `PUBLIC_URL`, so it must be exactly the address Plivo calls, with no slash at the end. Never turn the check off to make a test pass.
 
-## 1. Check Python
+## 1. Find Python
 
-`python3 --version` must print 3.12, 3.13 or 3.14. Anything else: say so, ask the user to install one (<https://www.python.org/downloads/>, or `uv python install 3.13`) and stop here until it is there. Do not install Python for them.
+The package needs Python 3.12, 3.13 or 3.14 (Pipecat does not run on 3.15 yet), and `python3` may be newer or older than that. Look for an interpreter that prints one of those: try `python3.14`, `python3.13`, `python3.12` and then `python3` with `command -v <name>` and `<name> --version`, or `uv python find '>=3.12,<3.15'`. Use the first that fits and call it `<python>` below. None fits: say so, ask the user to install one (<https://www.python.org/downloads/>, or `uv python install 3.13`) and stop here until it is there. Do not install Python for them.
 
 ## 2. Models
 
@@ -33,10 +33,13 @@ Ask:
 Install it:
 
 ```bash
-test -d .venv || python3 -m venv .venv
+test -d .venv || <python> -m venv .venv                                         # the interpreter from step 1
+.venv/bin/python --version                                                      # must print 3.12, 3.13 or 3.14
 .venv/bin/pip install plivo-voice-agent "pipecat-ai[deepgram,openai]"        # the extras from the Models answer
 .venv/bin/pip show plivo-voice-agent | grep -i '^version'                      # 0.2.1 or later
 ```
+
+A `.venv` that already exists on another Python (the version line above is wrong): say so and ask before replacing it; never delete it.
 
 Check that `.env` is in `.gitignore` (`grep -qsx '.env' .gitignore`): when it is not, tell the user to add it before they save a key; do not edit their `.gitignore`.
 

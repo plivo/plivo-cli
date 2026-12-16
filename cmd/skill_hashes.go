@@ -237,7 +237,7 @@ var shippedFileDigests = map[string]map[string][]string{
 			"e8a17714bb2ca0a8a436d416d200078d77e554109104c27b2ca22ee9add9552e",
 		},
 		"references/plivo-agent.md": {
-			"9f695d8cd0d3745ee496a2172c91d1dee02dda92d23fa9a2a853cb027ee9d7a2",
+			"0f7df46cc265c49ead177e9ce4c8b74d3cb06789e85b7067fed908b652d83b7e",
 		},
 		"references/setup.md": {
 			"4866b1a88bc6158366b04ed8e8254ec9be25eea24953094e3c789c65027e698a",
