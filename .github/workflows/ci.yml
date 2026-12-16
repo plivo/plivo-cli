@@ -106,6 +106,25 @@ jobs:
       - name: make qa
         run: make qa
 
+  # The skills name docs pages and the docs name skills. This reads plivo.com,
+  # so a docs outage can fail it: keep it out of the required checks.
+  skill-docs:
+    name: skill-docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: every docs path in a skill exists, every skill a page names ships
+        env:
+          PLIVO_DOCS_CHECK: "1"
+        run: go test ./cmd -run 'TestSkillDocPathsExist_live|TestDocsNameBundledSkills_live' -count=1 -v
+
   # Build and run the binary natively on every platform we ship.
   smoke-os:
     name: smoke-os (${{ matrix.runner }})
