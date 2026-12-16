@@ -6,12 +6,13 @@ Read this for outgoing calls ("Outbound", before the first call to anyone other 
 
 - Host the agent on your own domain with a valid certificate, near the callers (Mumbai for India, US East or West for the US). A stopped or rotated tunnel turns every call into a 7011.
 - Run the checks in `streaming.md` ("My own agent", "Check it") against the production host. Then preview `plivo account applications update <app_id> --answer-url https://PROD<answer path> --hangup-url https://PROD<hangup path> --dry-run`, show the values being replaced, apply after approval. Use the agent's real routes: a Plivo agent (`plivo-agent.md`) answers on `/answer`; for any other agent take the paths from its code or ask. Never assume a path or the port (a Pipecat example listens on 7860, a Plivo agent on 8000).
-- Fallback answer URL: `applications update` has no flag for it. Preview `plivo api POST /Application/<app_id>/ --body '{"fallback_answer_url":"https://PROD<fallback path>"}' --dry-run`, then `--yes`. The fallback can return a `<Dial>` to a person (writing it: `plivo-voice-xml`).
+- Fallback answer URL: preview `plivo account applications update <app_id> --fallback-answer-url https://PROD<fallback path> --dry-run`, then `--yes`. The fallback can return a `<Dial>` to a person (writing it: `plivo-voice-xml`).
 - Readiness (`streaming.md`): no `fail`, and no tunnel warning.
 - Set `statusCallbackUrl` on `<Stream>`: the only push signal for `DroppedStream` and `DegradedStream`.
 - Make every callback handler idempotent: Plivo retries. Key stream callbacks on `StreamID` plus the event, call callbacks on `CallUUID`.
 - Alert on the 7011 rate: an answer URL that fails under load keeps producing 7011s. Plivo's Voice Alerts email you when callback failures pass 5%: `plivo docs show voice/concepts/voice-alerts`.
 - One test call against production before the first external caller (with a yes, SKILL.md stage 5).
+- Docs: `plivo docs show voice-agents/audio-streaming/concepts/best-practices` (running a streamed agent), `plivo docs show audio-streaming/deploy/us-call-quality-and-cps` (US).
 
 ## Go live: SIP trunking
 
@@ -20,6 +21,7 @@ Read this for outgoing calls ("Outbound", before the first call to anyone other 
 - Geo Permissions (console: Zentrunk, Geo Permissions) trimmed to the countries the agent calls: `plivo docs show sip-trunking/concepts/geo-permissions`.
 - SIP trunking rejects calls over the account's limits (5180, 5190) and never queues them: pace the dialer. The limits are on the console (Organization settings > Account limits).
 - India: every check in `india.md`. US: a Plivo caller ID.
+- Docs: `plivo docs show voice-agents/sip-trunking/overview`, `plivo docs show sip-trunking/deploy/us-call-quality-and-cps` (US), `plivo docs show voice-agents/sip-trunking/deploy/calling-in-india` (India).
 
 ## One app for many customers
 
@@ -38,7 +40,7 @@ Run these before the first call to anyone other than the user. A test call to th
 - Prove incoming first, or at least the agent checks in `streaming.md` or `sip.md`.
 - **Where calls go:** the destination country must be allowed in Geo Permissions (`setup.md`). Barred destinations fail with 2030 (streaming) or 4560/4650 (SIP).
 - **Consent:** India, check 5 in `india.md` and the Purpose answer. Have the agent say who it is and why it is calling in its first sentence: people who hang up in the first seconds create short calls.
-- **Answering machines (streaming):** `calls make --machine-detection true` (or `hangup`) delivers `Machine=true` to `machine_detection_url` after the `<Stream>` has started. The CLI has no flag for that URL or the timing parameters: use `plivo api POST /Call/` (preview first). On a machine: hang up, transfer to a voicemail URL, or tell the agent. US: do not hang up on every voicemail; short calls count against the quality thresholds. `plivo docs show voice/concepts/machine-detection`; US thresholds: `plivo docs show voice-agents/audio-streaming/deploy/us-call-quality-and-cps`.
+- **Answering machines (streaming):** `calls make --machine-detection true` (or `hangup`) with `--machine-detection-url <url>` delivers `Machine=true` to that URL after the `<Stream>` has started (`--machine-detection-method`, `--machine-detection-time`, `--machine-detection-maximum-speech-length`, `--machine-detection-initial-silence` and `--machine-detection-maximum-words` tune it: `plivo voice calls make --help` lists their ranges). Preview it first. On a machine: hang up, transfer to a voicemail URL, or tell the agent. US: do not hang up on every voicemail; short calls count against the quality thresholds. `plivo docs show voice/concepts/machine-detection`; US thresholds: `plivo docs show audio-streaming/deploy/us-call-quality-and-cps`.
 - **Pacing:** Voice API calls above the account's rate are queued and dial late; SIP calls above it are rejected. Pace your own requests. The API itself allows 300 requests per 5 seconds, then answers 429.
 - A US-region trial organisation may see "Voice capability is currently disabled for this account" on outgoing calls: the user requests access in the console.
 - Measure answer and connect rates by destination, list and time window.

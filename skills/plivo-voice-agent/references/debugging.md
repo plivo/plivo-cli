@@ -1,4 +1,4 @@
-Read this from Debug in SKILL.md, after the call record says which kind of call it is: a streamed (Voice API) call or a SIP trunk call. Read only that kind's section: the two code tables reuse numbers with different meanings (4010, 4090, 3010 and others). Rules, card and the Fix question are in SKILL.md.
+Read this from Debug in SKILL.md, after the call record says which kind of call it is: a streamed (Voice API) call or a SIP trunk call. Read only that kind's section (a call the Plivo agent package answered starts with its own table): the two code tables reuse numbers with different meanings (4010, 4090, 3010 and others). Rules, card and the Fix question are in SKILL.md.
 
 # Debugging a failing call
 
@@ -23,6 +23,22 @@ It runs `plivo voice calls diagnose <call_uuid>` or `plivo sip calls diagnose <c
 | Calls to Indian landlines fail, calls to mobiles work | The landline number format (`india.md`, "Dialling Indian landlines") | Fix the format before raising it with Plivo |
 | The caller hears nothing, the call ends in seconds (streaming) | "Silence, then 4010" below | |
 | The test call never came | The record, then geo permissions (`setup.md`) | |
+
+## Plivo agent (`plivo-agent.md`)
+
+Start here when the call was answered by the Plivo agent package (an app with answer URL `<PUBLIC_URL>/answer`); the streamed-call steps below still apply after it.
+
+| What you see | Cause | Fix |
+|---|---|---|
+| The caller hears an error or nothing, and the agent's terminal shows 403 on `/answer` | `PUBLIC_URL` is not the address Plivo called: the temporary link changed, or one of the two has a trailing slash or another path | Set `PUBLIC_URL` to the app's answer URL without `/answer` and without a slash, restart the agent, update the app's answer URL if the link changed |
+| The stream closes at once with code 1008 | The package is older than 0.2.1 and refuses the `wss://` signature Plivo uses | `.venv/bin/pip install -U plivo-voice-agent`, restart the agent |
+| The call connects, then silence | A model key is missing or wrong | Check the key names in `.env` (names only), then run the agent with `LOGURU_LEVEL=DEBUG` to read the provider's error |
+| `KeyError` at start | `.env` was not loaded into the shell | Start it with `( set -a; . ./.env; set +a; .venv/bin/python voice_agent.py )` |
+| `address already in use` at start | Another program has port 8000 | `PORT=8010` for the agent and `--url http://127.0.0.1:8010` for the link |
+| No request reaches the agent | The link is not running, or the number is not on the app | `plivo numbers get <number> -o json`, and the link's log (`streaming.md`, "The temporary link") |
+| An India number does not connect | No accepted compliance application, or the agent runs outside India | `india.md` |
+
+A 403 that stays after `PUBLIC_URL` matches: the profile's token is another account's. Never turn the agent's signature check off to get past it.
 
 ## Streamed calls (Voice API)
 
@@ -141,3 +157,5 @@ Every other code: `plivo docs show voice/troubleshooting/hangup-causes`. Full pa
 | REFER `NOTIFY 4xx/5xx` | | no hangup code; agent leg stays up | the agent speaks at once (`sip.md`) |
 
 India anchoring has two names: `voice/concepts/india-calling` calls it `violates_media_anchoring` (Voice code 2070); trunk calls end 4590. Filter trunk calls by 4590. Call records sometimes carry other names (`insufficient_credits`, `customer_cancelled`), so filter by code. Every other code: `plivo docs show sip-trunking/troubleshooting/zentrunk-hangup-codes`. For a code missing there, do not invent a meaning: `plivo ask` or Plivo support with the UUID.
+
+Docs: `plivo docs show voice/troubleshooting/hangup-causes`, `plivo docs show sip-trunking/troubleshooting/zentrunk-hangup-codes`, `plivo docs show voice-agents/audio-streaming/troubleshooting/troubleshooting`.

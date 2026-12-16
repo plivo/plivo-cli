@@ -81,3 +81,5 @@ On a direct SIP call the caller is a SIP address, not a phone number. A transfer
 | Calls work only sometimes | The provider rotates outbound IPs: switch to credentials, or widen the IP list's CIDR range |
 | A transfer from a direct SIP call fails with 3030 | `callerId` on `<Dial>`: a Plivo number the user rents |
 | 4210 in the record | The provider's call failed the IP or credential check: the first rows above |
+
+Docs: `plivo docs show voice/use-cases/connect-external-numbers`.

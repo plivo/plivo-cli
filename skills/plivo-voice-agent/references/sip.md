@@ -187,6 +187,8 @@ Records can take a minute: retry before calling it missing. Pass for each direct
 
 The report (SKILL.md) adds: "Incoming: trunk <name>, to <host>", "Outgoing: trunk <name>, address <trunk_domain>, login <username>", and "Your SIP password is in .env. Keep it out of git; change it with `plivo sip credentials update` if it leaks."
 
+Docs: the platform's guide, `plivo docs show sip-trunking/integration-guides/<slug>` (slugs in the platform matrix), and `plivo docs show voice-agents/sip-trunking/getting-started/your-first-agent-call`.
+
 ## Readiness (read-only)
 
 For "it already works", before the first test call, and before go-live. No Readiness question (no audio). Stop at the first blocking answer. Steps 3 to 5 are for incoming; step 6 for outgoing (and for Retell even when incoming only).

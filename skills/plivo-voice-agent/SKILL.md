@@ -1,12 +1,12 @@
 ---
 name: plivo-voice-agent
-description: "Puts a voice agent on real phone calls with Plivo, using the Plivo CLI, for India and US accounts. Shows the setup status first (KYC for India, a voice number), files KYC and rents a number when one is missing, then asks how the agent connects: Audio Streaming (the Stream XML element) for your own agent (Pipecat or your code; its answer URL is checked), or SIP trunking (Zentrunk) to LiveKit, ElevenLabs, Vapi, Retell or another platform. Runs the India checks (KYC, series, consent, calls kept in India). Covers test calls, readiness, go-live, transfer to a human, a number kept at another provider, and failing calls (7011, 8011, 4010 on streams; 4090, 4170, 4590 on trunks). Use for connect my bot to a phone number, Plivo with Pipecat, LiveKit or Vapi, caller hears nothing, why did this call fail, am I ready for production. Replaces plivo-audio-streaming and plivo-sip-trunking. Not for IVR, call-flow XML or forwarding (plivo-voice-xml) or audio files (plivo-tts)."
+description: "Puts a voice agent on real phone calls with Plivo, using the Plivo CLI, for India and US accounts. Shows the setup status first (KYC for India, a voice number), files KYC and rents a number when one is missing, then asks how the agent connects: Audio Streaming (the Stream XML element) for the Plivo agent (the plivo-voice-agent package on Pipecat), your own agent (its answer URL is checked) or an echo test, or SIP trunking (Zentrunk) to LiveKit, ElevenLabs, Vapi, Retell or another platform. Runs the India checks (KYC, series, consent, calls kept in India). Covers test calls, readiness, go-live, transfer to a human, a number kept at another provider, and failing calls (7011, 8011, 4010 on streams; 4090, 4170, 4590 on trunks). Use for connect my bot to a phone number, Plivo with Pipecat, LiveKit or Vapi, caller hears nothing, why did this call fail, am I ready for production. Not for IVR, call-flow XML or forwarding (plivo-voice-xml) or audio files (plivo-tts)."
 license: Apache-2.0
 ---
 
 # Plivo voice agent: connect a voice agent to phone calls
 
-From "I have (or want) a voice agent" to a Plivo number that reaches it, then go-live. Two paths: Audio Streaming or SIP trunking.
+From "I have (or want) a voice agent" to a Plivo number that reaches it, then go-live. Two paths: Audio Streaming (the Plivo agent, your own agent or an echo test) or SIP trunking.
 
 Covers India (an INR organisation, Indian numbers) and the US (a USD organisation, US numbers). For any other country say so and point to `plivo docs search "voice agent"`.
 
@@ -20,6 +20,7 @@ This file asks the questions, keeps the card and picks the path. Read a `referen
 - "No phone call" is not "free": `streams test`, a full readiness run or `streams simulate` without `--xml-only` sends audio the agent's AI services may bill. Ask the Readiness question once, before the first; one audio probe per setup (`streaming.md`). The echo test has no AI services: no question, and its probes are free (`echo-test.md`).
 - Never run `plivo login` (the user does). Never read, print or ask for an API key or password: the user writes them into `.env` with an editor; check key names only.
 - Before moving a number to an app or trunk (incoming), record its current `application` from `plivo numbers get <number> -o json`. That is the rollback. `numbers update` cannot put back an empty `application`: say so before you move it. Outgoing only moves nothing: no rollback.
+- Never turn off a signature check to make a check pass, on the agent or on the endpoint. A refused test is a finding: read its hint and fix the cause (the token, `PUBLIC_URL`, the signing form).
 - Report only what you saw: checked, not known, or failed. A call worked only when the record, the agent's or platform's log and a person who heard it agree.
 - Keep the user's own agent as it is: code, platform, speech-to-text, model and voice, unless they pick Plivo TTS ("Reply voice" in `streaming.md`). Otherwise this skill only connects calls.
 
@@ -62,13 +63,19 @@ Your setup
 |---|---|---|
 | Build | How will you connect your voice agent to calls? | Audio Streaming: "Plivo sends the call's audio to your WebSocket. For Pipecat or your own code." · SIP trunking: "Plivo sends the call to a voice platform such as LiveKit, ElevenLabs, Vapi or Retell." |
 
-Audio Streaming, then ask Agent. Skip it when the user named the agent's address, the pre-check found it (step 6), or the user asked for the echo test:
+Audio Streaming, then ask Agent, unless the user already chose (they named an agent's address, asked for the echo test or for the Plivo agent). A project found on disk (pre-check step 6) only sets which option is "(recommended)":
 
 | Header | Question | Options |
 |---|---|---|
-| Agent | What should answer the calls? | My own agent: "Plivo sends the call to the agent you already have." · Echo test: "A tiny test agent repeats what you say. No AI, no keys. It proves the line works." · No agent yet: "I'll point you to Pipecat's Plivo example." |
+| Agent | What should answer the calls? | Echo test: "A tiny test agent repeats what you say. No AI, no keys. It proves the line works." · Plivo agent: "Plivo's ready-made voice agent on Pipecat. You pick the AI services and write a short prompt." · My own agent: "Plivo sends the call to the agent you already have." |
 
-My own agent: "My own agent" in `streaming.md`. Echo test: `echo-test.md`, then the link, app and test call in `streaming.md`. No agent yet: "No agent yet" in `streaming.md`.
+Echo test: `echo-test.md`, then the link, app and test call in `streaming.md`. After a pass, ask:
+
+| Header | Question | Options |
+|---|---|---|
+| Next agent | The line works. Which agent should answer calls next? | Plivo agent · My own agent · Stop here |
+
+Plivo agent: `plivo-agent.md`. My own agent: "My own agent" in `streaming.md`.
 
 SIP trunking: ask Calls (below) first, then the platform and its SIP address (`sip.md`), create the trunks, route the number to them, test, and go live.
 
@@ -88,7 +95,7 @@ What I know so far
 Account:   <account name> (<abcd…wxyz>) · credit above 0 · <INR: India | USD: US> (checked)
 Number:    <masked>, <city>, now on <app or trunk>          (your account; one line per number)
 India:     <KYC · purpose · series>                         (checked / not known)
-Build:     <Audio Streaming: own agent, echo test or no agent yet | SIP: <platform>> → <reference file>
+Build:     <Audio Streaming: Plivo agent, own agent or echo test | SIP: <platform>> → <reference file>
 Calls:     <incoming | outgoing | both | not asked yet>      (you said)
 Done:      <steps>                        Next: <step>
 Built:     <apps, trunks, numbers rented, agent folder, each with its rollback>
@@ -101,6 +108,7 @@ Approved:  <each yes: what it covered, for which number, direction and target>
 |---|---|---|
 | Build: Audio Streaming | Streaming | `references/streaming.md` (`stream-xml.md` for the XML, audio messages, callbacks, signatures) |
 | Agent: echo test (no agent, no keys) | Echo test | `references/echo-test.md`, then `streaming.md` for the link, app and test call |
+| Agent: Plivo agent | Plivo agent | `references/plivo-agent.md`, then `streaming.md` for the link, app and test call |
 | Build: SIP trunking | SIP | `references/sip.md` |
 | KYC or number missing | Setup | `references/setup.md`; India: `references/india.md` |
 | A call failed, or a code or call ID given | Debug | `references/debugging.md` |
@@ -110,7 +118,7 @@ Approved:  <each yes: what it covered, for which number, direction and target>
 | India | Add the India checks | `references/india.md`, before renting, linking or any call |
 | Calls are outgoing or both | Outbound checks | "Outbound" in `references/go-live.md`, before the first call to anyone but the user |
 | Speech-to-text or model of the user's own agent | (none) | Keep the user's services |
-| Voice of the user's agent: Plivo TTS (Koyal) | Streaming | "Reply voice" in `streaming.md` |
+| Voice of the user's own agent: Plivo TTS (Koyal) | Streaming | "Reply voice" in `streaming.md` (the Plivo agent already speaks with Koyal) |
 
 Say in one sentence which path and why.
 
@@ -153,7 +161,7 @@ Track these as tasks; one is done only when its check passes. Skip work already 
 
 1. Account, credit and (India) KYC (`setup.md`; `india.md`)
 2. Number: pick or rent, record the rollback (`setup.md`)
-3. Agent side: own agent, link and app (`streaming.md`), or platform, plan and trunks (`sip.md`)
+3. Agent side: the Plivo agent (`plivo-agent.md`), own agent, link and app (`streaming.md`), or platform, plan and trunks (`sip.md`)
 4. Connect the number: link it to the app, or route it to the incoming trunk
 5. Readiness (`streaming.md` or `sip.md`), then the test call: say what is billed, ask, place it, ask Result. Test questions, reused later:
    - Incoming: "Call <number, in full> from your phone now and talk for 10 seconds. Plivo bills a short incoming call<, and your AI services or <platform> may too>." (header Call in) · I called · Not now
@@ -163,12 +171,12 @@ Track these as tasks; one is done only when its check passes. Skip work already 
 
 Result question, after every test call: "Did your voice agent talk with you?" (header Result) · Yes, it worked · Slow or choppy · Silence · The call did not connect. A connected call is not proof. The echo test asks "Did you hear your voice repeated?" instead (`echo-test.md`).
 
-Readiness question, own agent on streaming, before the first audio probe: "Run the full check? It connects to your agent and sends a short test sound, which can use its AI services. No phone call." (header Readiness) · Run it · Skip it. Not for the echo test (no AI services) or SIP readiness (no audio probe).
+Readiness question, own agent on streaming, before the first audio probe: "Run the full check? It connects to your agent and sends a short test sound, which can use its AI services. No phone call." (header Readiness) · Run it · Skip it. Not for the echo test (no AI services), the Plivo agent (its free checks, then the test call: no separate audio probe) or SIP readiness (no audio probe).
 
 ## Debug
 
 1. With a call ID, read the record first (free): `plivo voice calls get <call_uuid> -o json`, else `plivo sip calls get <call_uuid> -o json`. The one that answers gives the kind of call, number, direction and code. Print the card. Found in neither, or no call ID: "Which kind of call" in `debugging.md`. With only a code and no number, ask: "How does this agent connect?" (header Setup) · Audio Streaming · SIP trunking.
-2. Read only the matching table in `references/debugging.md`: the two reuse codes (4010 differs on streams and trunks).
+2. Read only the matching table in `references/debugging.md` (the Plivo agent table first, when that agent answered): the two reuse codes (4010 differs on streams and trunks).
 3. Records and `--xml-only` checks need no yes; an audio probe needs the Readiness question. Stop at the first step whose evidence explains the failure; the call debugger only when nothing does. XML read now shows today's setup, not the call's: say so.
 4. Say what the evidence shows, who must fix it (the user's code, the platform, or Plivo) and the fix. Ask "What next?" (header Fix) · Help me fix it now: "I'll pick up the setup from the broken step." · I'll fix it myself · Ask Plivo support. On "Help me": print the status, ask what is unknown, then follow the Route table from the failed stage. No new test call until the failed part passes, and then only with a new yes.
 
