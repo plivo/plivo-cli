@@ -39,6 +39,8 @@ test -d .venv || <python> -m venv .venv                                         
 .venv/bin/pip show plivo-voice-agent | grep -i '^version'                      # 0.2.1 or later
 ```
 
+These commands are for macOS, Linux and Git Bash; on Windows the venv's programs are in `.venv/Scripts/` (`python`, `pip`) and not `.venv/bin/`.
+
 A `.venv` that already exists on another Python (the version line above is wrong): say so and ask before replacing it; never delete it.
 
 Check that `.env` is in `.gitignore` (`grep -qsx '.env' .gitignore`): when it is not, tell the user to add it before they save a key; do not edit their `.gitignore`.
@@ -97,7 +99,7 @@ grep -c "Uvicorn running" agent.log        # wait for 1 (a few seconds); 0 after
 
 Each new link needs this restart with the new address and the app's answer URL changed again.
 
-The log has one `Call <id> connected` line when a call connects and `Call ended` when it ends; the prompt and what is said are not logged. After the test call, `grep -c "connected" agent.log` should print 1. `agent.log` holds call IDs: say so, and delete it with the rest at the end.
+The log has one `Call <id> connected` line when a call connects and `Call ended` when it ends; the prompt and what is said are not logged. After the test call, `grep -cE 'Call [^ ]+ connected' agent.log` should print 1. `agent.log` holds call IDs: say so, and delete it with the rest at the end.
 
 ## 6. Free checks (no call, no AI services)
 
@@ -106,6 +108,8 @@ The log has one `Call <id> connected` line when a call connects and `Call ended`
 3. A signed request passes: `plivo voice streams simulate --answer-url <PUBLIC_URL>/answer --answer-method POST --xml-only -o json` exits 0 with `result` `pass`. A profile from a browser login holds no key to sign with, so the request goes unsigned and the agent refuses it: that check is then not known, and the test call is the proof. A 403 for a signed request: `PUBLIC_URL` is not the address Plivo called, or the profile's token is another account's (`debugging.md`, "Plivo agent").
 
 No audio probe here: it would run the user's AI services, and the test call does that anyway.
+
+Version 0.2.2 and later can also run checks 1 to 3 before any link exists: start the agent with `PUBLIC_URL=http://127.0.0.1:8000` (it then streams over `ws://` and accepts that signed address) and use `http://127.0.0.1:8000/answer`. Restart it with the link's `PUBLIC_URL` afterwards.
 
 ## 7. App, number and test call
 
