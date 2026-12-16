@@ -90,6 +90,9 @@ var callMakeMachineTuning = []struct {
 	{"machine-detection-maximum-speech-length", "machine_detection_maximum_speech_length", "longest speech in ms to analyze before deciding (%d-%d)", 1000, 6000, 0},
 	{"machine-detection-initial-silence", "machine_detection_initial_silence", "silence in ms at the start of the answer before the call is classified (%d-%d)", 2000, 10000, 0},
 	{"machine-detection-maximum-words", "machine_detection_maximum_words", "most words to listen for before deciding, a count not ms (%d-%d)", 2, 10, 0},
+	{"machine-detection-initial-greeting", "machine_detection_initial_greeting", "longest initial greeting in ms to analyze (%d-%d)", 1000, 5000, 0},
+	{"machine-detection-silence", "machine_detection_silence", "silence in ms after speech that ends the greeting (%d-%d)", 500, 5000, 0},
+	{"machine-detection-answer-time", "machine_detection_answer_time", "total time in ms allotted to the analysis (%d-%d)", 100, 45000, 0},
 }
 
 // demoAnswerURL is Plivo's hello-world answer XML, the --answer-url default: a

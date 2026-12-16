@@ -162,11 +162,14 @@ func TestCallMake_refusesMachineDetectionNone(t *testing.T) {
 func TestCallMake_machineDetectionFlags(t *testing.T) {
 	setFakeCreds(t)
 	all := "--machine-detection-url https://example.com/m --machine-detection-method GET --machine-detection-time 4000 " +
-		"--machine-detection-maximum-speech-length 3000 --machine-detection-initial-silence 2500 --machine-detection-maximum-words 5"
+		"--machine-detection-maximum-speech-length 3000 --machine-detection-initial-silence 2500 --machine-detection-maximum-words 5 " +
+		"--machine-detection-initial-greeting 4000 --machine-detection-silence 600 --machine-detection-answer-time 30000"
 	for _, tc := range []struct{ flags, sent, refused string }{
-		{all, "initial_silence=2500 maximum_speech_length=3000 maximum_words=5 method=GET time=4000 url=https://example.com/m", ""},
+		{all, "answer_time=30000 initial_greeting=4000 initial_silence=2500 maximum_speech_length=3000 maximum_words=5 method=GET silence=600 time=4000 url=https://example.com/m", ""},
 		{"--machine-detection-time 1999", "", "machine-detection-time"},
 		{"--machine-detection-maximum-words 0", "", "machine-detection-maximum-words"},
+		{"--machine-detection-silence 499", "", "machine-detection-silence"},
+		{"--machine-detection-answer-time 45001", "", "machine-detection-answer-time"},
 		{"--machine-detection-method PUT", "", "machine-detection-method"},
 	} {
 		sent := serveFixture(t, `{"request_uuid":"r1"}`)
