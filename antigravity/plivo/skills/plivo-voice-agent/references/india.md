@@ -53,4 +53,4 @@ plivo numbers compliance link --link +91XXXXXXXXXX=<compliance_id> --dry-run   #
 - An application filed for a subaccount shows in the console's KYC picker tagged with that subaccount's name, and a number bought with it lands on that subaccount. Over the API the subaccount goes in the application's data and in the purchase, with the compliance application id: follow `plivo docs show numbers/rent-india-numbers` for the exact fields.
 - Such a number cannot move to another subaccount or back to the main account. The only way is to release and rebuy, which cannot be undone. Say so before buying for a subaccount.
 
-Documents, statuses and rejection reasons: `plivo docs show numbers/rent-india-numbers`. Eligibility and calling rules: `plivo docs show voice/concepts/india-calling`.
+Docs: `plivo docs show numbers/rent-india-numbers` (documents, statuses and rejection reasons), `plivo docs show voice/concepts/india-calling` (eligibility and calling rules), `plivo docs show voice-agents/sip-trunking/deploy/calling-in-india` (calling in India from a SIP platform).

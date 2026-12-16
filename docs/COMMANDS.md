@@ -5458,6 +5458,9 @@ calls only Indian numbers; the account has cash credits. Geo permissions and
 the concurrent call limit have no API: info lines say where to check them.
 --answer-method defaults to GET, as in `voice calls make`.
 
+The simulated WebSocket upgrade is signed as Plivo signs a <Stream>;
+--sign-form legacy signs the http:// form Plivo used before 23 Nov 2026.
+
 Each account check names the request it read. A number with no country
 check says so. result is ready, not_ready, or unknown when nothing failed
 but a check could not be made or the call was not simulated; the exit is 0
@@ -5487,6 +5490,7 @@ Flags:
       --expect-audio           fail unless playAudio comes back; the audio is a tone, so only an echo-style agent or one that speaks first answers
       --from string            outbound: the caller ID, e.g. +14155551234
       --insecure               skip TLS verification (self-signed dev certs only)
+      --sign-form string       how the upgrade is signed: stream (the URL as written, as Plivo signs it now) | legacy (the http:// form Plivo used before 23 Nov 2026) (default "stream")
       --to string              outbound: the number to call
       --xml-only               stop after the answer URL and its XML: open no WebSocket
 ```
@@ -5510,6 +5514,11 @@ what the voice agent sends when the stream is bidirectional.
 For a forwarded call Plivo adds ForwardedFrom, ForwardedCause and
 ForwardedReason, exactly as the carrier sent them: --forwarded-from,
 --forwarded-cause and --forwarded-reason send them as given.
+
+The WebSocket upgrade is signed as Plivo signs a <Stream>: over the URL as
+written in the XML. --sign-form legacy signs the http:// form Plivo used
+before 23 Nov 2026 instead, to test an agent that still checks it; one
+attempt is made, in the form you chose.
 
 --xml-only stops after the XML and opens no WebSocket. Only the answer
 document is read: no <Redirect> or action URL is followed. A Plivo-hosted
@@ -5549,6 +5558,7 @@ Flags:
       --forwarded-reason string   the forwarding reason, such as UserBusy, NoReply or Unconditional, sent as ForwardedReason (needs --forwarded-from)
       --from string               the caller, sent as From (default "+14155551234")
       --insecure                  skip TLS verification (self-signed dev certs only)
+      --sign-form string          how the upgrade is signed: stream (the URL as written, as Plivo signs it now) | legacy (the http:// form Plivo used before 23 Nov 2026) (default "stream")
       --to string                 the number called, sent as To (default "+14155555678")
       --xml-only                  stop after the answer URL and its XML: open no WebSocket
 ```
@@ -5571,11 +5581,14 @@ does the same and exits 1 when no playAudio comes back.
 
 When a profile that holds an account key is logged in, the upgrade is signed
 as Plivo signs a stream: X-Plivo-Signature-V3, keyed with the profile's auth
-token over the http:// form of --to without its query, so an endpoint that
-checks Plivo's signature lets it in. --profile signs for another account.
-Logged out, or on a profile from a browser login (the 30-day sign-in, which
-holds no key), the upgrade goes unsigned, with a warning; -o json says which
-in signed.
+token over --to as written (its scheme, host, port and path, then its query
+sorted by key), so an endpoint that checks Plivo's signature lets it in.
+--sign-form legacy signs the http:// form without the query instead, which
+is what Plivo sent before 23 Nov 2026: use it only to test an agent that
+still checks that form. One attempt is made, in the form you chose.
+--profile signs for another account. Logged out, or on a profile from a
+browser login (the 30-day sign-in, which holds no key), the upgrade goes
+unsigned, with a warning; -o json says which in signed and signed_form.
 
 No call is placed: this checks that your handler accepts the Plivo stream
 shape before you wire it up to a real number.
@@ -5597,12 +5610,13 @@ Examples:
 Flags:
 
 ```
-      --bidirectional   also read frames back from the endpoint (test bot→caller path)
-      --codec string    audio codec: mulaw | l16 (default "mulaw")
-      --duration int    seconds of synthetic audio to stream (max 30) (default 3)
-      --expect-audio    exit 1 unless playAudio comes back (implies --bidirectional); the test audio is a tone, not speech, so only an echo-style bot or one that speaks first answers
-      --insecure        skip TLS verification (self-signed dev certs only)
-      --rate int        sample rate in Hz (mulaw: 8000; l16: 8000 or 16000) (default 8000)
-      --to string       WebSocket URL of the endpoint to test (ws:// or wss://, required)
+      --bidirectional      also read frames back from the endpoint (test bot→caller path)
+      --codec string       audio codec: mulaw | l16 (default "mulaw")
+      --duration int       seconds of synthetic audio to stream (max 30) (default 3)
+      --expect-audio       exit 1 unless playAudio comes back (implies --bidirectional); the test audio is a tone, not speech, so only an echo-style bot or one that speaks first answers
+      --insecure           skip TLS verification (self-signed dev certs only)
+      --rate int           sample rate in Hz (mulaw: 8000; l16: 8000 or 16000) (default 8000)
+      --sign-form string   how the upgrade is signed: stream (the URL as written, as Plivo signs it now) | legacy (the http:// form Plivo used before 23 Nov 2026) (default "stream")
+      --to string          WebSocket URL of the endpoint to test (ws:// or wss://, required)
 ```
 

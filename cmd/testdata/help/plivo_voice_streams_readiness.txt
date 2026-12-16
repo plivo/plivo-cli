@@ -17,6 +17,9 @@ calls only Indian numbers; the account has cash credits. Geo permissions and
 the concurrent call limit have no API: info lines say where to check them.
 --answer-method defaults to GET, as in `voice calls make`.
 
+The simulated WebSocket upgrade is signed as Plivo signs a <Stream>;
+--sign-form legacy signs the http:// form Plivo used before 23 Nov 2026.
+
 Each account check names the request it read. A number with no country
 check says so. result is ready, not_ready, or unknown when nothing failed
 but a check could not be made or the call was not simulated; the exit is 0
@@ -41,6 +44,7 @@ Flags:
       --from string            outbound: the caller ID, e.g. +14155551234
   -h, --help                   help for readiness
       --insecure               skip TLS verification (self-signed dev certs only)
+      --sign-form string       how the upgrade is signed: stream (the URL as written, as Plivo signs it now) | legacy (the http:// form Plivo used before 23 Nov 2026) (default "stream")
       --to string              outbound: the number to call
       --xml-only               stop after the answer URL and its XML: open no WebSocket
 

@@ -10,11 +10,14 @@ does the same and exits 1 when no playAudio comes back.
 
 When a profile that holds an account key is logged in, the upgrade is signed
 as Plivo signs a stream: X-Plivo-Signature-V3, keyed with the profile's auth
-token over the http:// form of --to without its query, so an endpoint that
-checks Plivo's signature lets it in. --profile signs for another account.
-Logged out, or on a profile from a browser login (the 30-day sign-in, which
-holds no key), the upgrade goes unsigned, with a warning; -o json says which
-in signed.
+token over --to as written (its scheme, host, port and path, then its query
+sorted by key), so an endpoint that checks Plivo's signature lets it in.
+--sign-form legacy signs the http:// form without the query instead, which
+is what Plivo sent before 23 Nov 2026: use it only to test an agent that
+still checks that form. One attempt is made, in the form you chose.
+--profile signs for another account. Logged out, or on a profile from a
+browser login (the 30-day sign-in, which holds no key), the upgrade goes
+unsigned, with a warning; -o json says which in signed and signed_form.
 
 No call is placed: this checks that your handler accepts the Plivo stream
 shape before you wire it up to a real number.
@@ -30,14 +33,15 @@ Examples:
   plivo voice streams test --to ws://localhost:8765/ws --expect-audio   # exit 1 unless playAudio comes back
 
 Flags:
-      --bidirectional   also read frames back from the endpoint (test bot→caller path)
-      --codec string    audio codec: mulaw | l16 (default "mulaw")
-      --duration int    seconds of synthetic audio to stream (max 30) (default 3)
-      --expect-audio    exit 1 unless playAudio comes back (implies --bidirectional); the test audio is a tone, not speech, so only an echo-style bot or one that speaks first answers
-  -h, --help            help for test
-      --insecure        skip TLS verification (self-signed dev certs only)
-      --rate int        sample rate in Hz (mulaw: 8000; l16: 8000 or 16000) (default 8000)
-      --to string       WebSocket URL of the endpoint to test (ws:// or wss://, required)
+      --bidirectional      also read frames back from the endpoint (test bot→caller path)
+      --codec string       audio codec: mulaw | l16 (default "mulaw")
+      --duration int       seconds of synthetic audio to stream (max 30) (default 3)
+      --expect-audio       exit 1 unless playAudio comes back (implies --bidirectional); the test audio is a tone, not speech, so only an echo-style bot or one that speaks first answers
+  -h, --help               help for test
+      --insecure           skip TLS verification (self-signed dev certs only)
+      --rate int           sample rate in Hz (mulaw: 8000; l16: 8000 or 16000) (default 8000)
+      --sign-form string   how the upgrade is signed: stream (the URL as written, as Plivo signs it now) | legacy (the http:// form Plivo used before 23 Nov 2026) (default "stream")
+      --to string          WebSocket URL of the endpoint to test (ws:// or wss://, required)
 
 Global Flags:
       --dry-run            preview requests and local changes without sending or writing anything
