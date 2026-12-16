@@ -48,6 +48,8 @@ type sipPlatform struct {
 	// outbound trunk, even for inbound-only use.
 	needsOutbound bool
 	steps         []sipPlatformStep // what the guide has you set up on the platform's side
+	// indiaSteps are the steps an Indian number adds on the platform's side.
+	indiaSteps []sipPlatformStep
 	// region is a second region from the platform's own docs: its host and
 	// the addresses its calls come from there.
 	region   *sipPlatformRegion
@@ -75,8 +77,12 @@ var sipPlatforms = []sipPlatform{
 		indiaHost: "<project>.india.sip.livekit.cloud",
 		steps: []sipPlatformStep{
 			{dirInbound, "In LiveKit, set up an inbound trunk and a dispatch rule that accept calls to your Plivo number."},
-			{dirOutbound, "In LiveKit, create an outbound trunk with the Plivo outbound trunk's trunk_domain (its Termination SIP Domain) and the credential's username and password."},
-			{"", "If you turn on secure trunking in Plivo (--secure), turn it on in LiveKit too."},
+			{dirOutbound, "In LiveKit, create an outbound trunk with the Plivo outbound trunk's trunk_domain (its Termination SIP Domain) as its address, the credential's username and password, and your Plivo number as its number (the caller ID: the trunk needs one)."},
+			{"", "If you turn on secure trunking in Plivo (--secure), turn it on in LiveKit too: media encryption on every LiveKit trunk you create, and TLS as the outbound trunk's transport."},
+		},
+		indiaSteps: []sipPlatformStep{
+			{dirInbound, "India: pin your LiveKit project to the India region and take the inbound address from it: <project>.india.sip.livekit.cloud, as in step 1."},
+			{dirOutbound, `India: set destination_country to "in" on the LiveKit outbound trunk, so its calls start in India.`},
 		},
 		guide: "livekit", verified: "2026-10-08",
 	},

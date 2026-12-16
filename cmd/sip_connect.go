@@ -384,7 +384,11 @@ func (c *connectPlan) build(p *sipPlatform, digits, userURI string) {
 			c.NextActions = append(c.NextActions, "India: --uri "+userURI+" is not "+p.label+"'s India host; use "+p.indiaHost+" or calls fail to connect.")
 		}
 	}
-	for _, s := range p.steps {
+	steps := p.steps
+	if strings.HasPrefix(digits, "91") {
+		steps = append(append([]sipPlatformStep(nil), p.indiaSteps...), steps...)
+	}
+	for _, s := range steps {
 		if s.dir == "" || (s.dir == dirInbound && st.inbound != 0) || (s.dir == dirOutbound && st.outbound != 0) {
 			c.NextActions = append(c.NextActions, s.text)
 		}

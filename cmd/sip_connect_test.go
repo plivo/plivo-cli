@@ -129,8 +129,8 @@ func TestSIPConnectPlan_defaultOutputIsPinned(t *testing.T) {
 		"  - Step 2 reads the password from $SIP_PASSWORD on stdin: set it and pick the <username> your platform will sign in with. Plivo's rules: the username must be 5 to 20 characters, containing only alphanumeric characters; the password must be 5 to 20 characters, containing only alphanumeric characters and the special characters `~!@#$%^&*()_+`, with at least one special character.",
 		"  - recommended: add --secure to step 4 (Plivo's LiveKit guide uses secure trunking for outbound calls; it is billed per minute).",
 		"  - In LiveKit, set up an inbound trunk and a dispatch rule that accept calls to your Plivo number.",
-		"  - In LiveKit, create an outbound trunk with the Plivo outbound trunk's trunk_domain (its Termination SIP Domain) and the credential's username and password.",
-		"  - If you turn on secure trunking in Plivo (--secure), turn it on in LiveKit too.",
+		"  - In LiveKit, create an outbound trunk with the Plivo outbound trunk's trunk_domain (its Termination SIP Domain) as its address, the credential's username and password, and your Plivo number as its number (the caller ID: the trunk needs one).",
+		"  - If you turn on secure trunking in Plivo (--secure), turn it on in LiveKit too: media encryption on every LiveKit trunk you create, and TLS as the outbound trunk's transport.",
 		"  - Plivo's LiveKit guide: https://www.plivo.com/docs/voice-agents/sip-trunking/integration-guides/livekit",
 		"",
 	}, "\n")
@@ -516,5 +516,37 @@ func TestSIPConnectPlan_dryRunStillReads(t *testing.T) {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("table missing %q:\n%s", want, stdout)
 		}
+	}
+}
+
+// An Indian number on LiveKit adds the platform steps India needs, each only
+// for the direction it belongs to.
+func TestSIPConnectPlan_livekitIndiaSteps(t *testing.T) {
+	const inbound, outbound = "take the inbound address from it: <project>.india.sip.livekit.cloud", `destination_country to "in"`
+	for _, tc := range []struct {
+		direction    string
+		has, missing string
+	}{
+		{"both", inbound + "|" + outbound, ""},
+		{"inbound", inbound, outbound},
+		{"outbound", outbound, inbound},
+	} {
+		t.Run(tc.direction, func(t *testing.T) {
+			setFakeCreds(t)
+			complianceServer(t, complianceFixture{number: indiaNumberWithApp, app: `{"compliance":{"status":"accepted"}}`})
+			err, stdout, _ := execCmd(t, "sip", "connect", "plan", "--number", "+"+indiaNumber, "--platform", "livekit", "--direction", tc.direction, "-o", "json")
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			actions := strings.Join(decodeConnectPlan(t, stdout).NextActions, "\n")
+			for _, want := range strings.Split(tc.has, "|") {
+				if !strings.Contains(actions, want) {
+					t.Errorf("next_actions missing %q:\n%s", want, actions)
+				}
+			}
+			if tc.missing != "" && strings.Contains(actions, tc.missing) {
+				t.Errorf("next_actions carries %q for the wrong direction:\n%s", tc.missing, actions)
+			}
+		})
 	}
 }
