@@ -145,12 +145,12 @@ LiveKit Cloud only: ask whether the user works with LiveKit's `lk` command-line 
 |---|---|---|
 | LiveKit CLI | Do you use LiveKit Cloud with its `lk` command-line tool? I can give you the commands to run instead of dashboard steps. | Yes, I use lk · No, I use the dashboard |
 
-Yes: give these, with the values from the Plivo steps, and let the user run them (they act on the user's LiveKit project, which Plivo cannot see). Never print the password: it comes from `.env`. Add `"destination_country": "in"` to the outbound file for an Indian number, and the encryption fields above when chosen.
+Yes: give these, with the values from the Plivo steps, and let the user run them (they act on the user's LiveKit project, which Plivo cannot see). Never print the password or put it on a command line: it comes from `.env`, goes into a file only for the one command (the shell's own `printf`, so no process lists it), and that file is deleted after. Add `"destination_country": "in"` to the outbound file for an Indian number, and the encryption fields above when chosen.
 
 ```bash
 lk sip inbound create inbound-trunk.json     # {"trunk":{"name":"plivo-in","numbers":["+<number>"]}}
 lk sip dispatch create dispatch-rule.json    # {"dispatch_rule":{"name":"plivo-calls","rule":{"dispatch_rule_individual":{"room_prefix":"call-"}}}}
-( set -a; . ./.env; set +a; lk sip outbound create outbound-trunk.json --auth-user <username> --auth-pass "$SIP_PASSWORD" )   # {"trunk":{"name":"plivo-out","address":"<trunk_domain>","numbers":["+<number>"]}}
+( set -a; . ./.env; set +a; printf '{"trunk":{"name":"plivo-out","address":"<trunk_domain>","numbers":["+<number>"],"auth_username":"<username>","auth_password":"%s"}}' "$SIP_PASSWORD" > outbound-trunk.json && lk sip outbound create outbound-trunk.json; rm -f outbound-trunk.json )
 ```
 
 No, or no `lk`: the dashboard steps above.
