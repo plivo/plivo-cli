@@ -407,9 +407,23 @@ func TestSearch_limitCaps(t *testing.T) {
 	}
 }
 
+// No keywords, or only blank ones (an empty shell variable), is an error before
+// any page is read: an empty needle would match every page.
 func TestSearch_noKeywordsIsAnError(t *testing.T) {
-	if _, err := newTestFetcher(t, nil).Search(nil, 10, false); err == nil {
-		t.Error("expected an error with no keywords")
+	for _, kw := range [][]string{nil, {""}, {"  ", ""}} {
+		var hits int32
+		if _, err := newTestFetcher(t, &hits).Search(kw, 10, false); err == nil {
+			t.Errorf("%q: expected an error with no keywords", kw)
+		} else if got := atomic.LoadInt32(&hits); got != 0 {
+			t.Errorf("%q: made %d requests, want none", kw, got)
+		}
+	}
+}
+
+func TestSearch_blankKeywordIsIgnored(t *testing.T) {
+	got, err := newTestFetcher(t, nil).Search([]string{"", "bidirectional"}, 10, false)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("a blank word next to a real one must not widen the match: %v, %+v", err, got)
 	}
 }
 

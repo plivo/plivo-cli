@@ -472,18 +472,18 @@ func unescape(s string) string { return mdEscape.ReplaceAllString(s, "$1") }
 // hit. The line and snippet come from the first keyword the page matched in its
 // body.
 func (f *Fetcher) Search(keywords []string, limit int, refresh bool) ([]Match, error) {
+	lower := make([]string, 0, len(keywords))
+	for _, k := range keywords {
+		if k = strings.ToLower(strings.TrimSpace(unescape(k))); k != "" && !slices.Contains(lower, k) {
+			lower = append(lower, k)
+		}
+	}
+	if len(lower) == 0 {
+		return nil, fmt.Errorf("pass at least one keyword")
+	}
 	pages, err := f.Pages(refresh)
 	if err != nil {
 		return nil, err
-	}
-	if len(keywords) == 0 {
-		return nil, fmt.Errorf("pass at least one keyword")
-	}
-	lower := make([]string, 0, len(keywords))
-	for _, k := range keywords {
-		if k = strings.ToLower(unescape(k)); !slices.Contains(lower, k) {
-			lower = append(lower, k)
-		}
 	}
 
 	type scored struct {
