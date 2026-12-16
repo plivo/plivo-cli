@@ -165,8 +165,19 @@ func TestCallMake_machineDetectionFlags(t *testing.T) {
 		"--machine-detection-maximum-speech-length 3000 --machine-detection-initial-silence 2500 --machine-detection-maximum-words 5 " +
 		"--machine-detection-initial-greeting 4000 --machine-detection-silence 600 --machine-detection-answer-time 30000"
 	for _, tc := range []struct{ flags, sent, refused string }{
-		{all, "answer_time=30000 initial_greeting=4000 initial_silence=2500 maximum_speech_length=3000 maximum_words=5 method=GET silence=600 time=4000 url=https://example.com/m", ""},
+		{all, "answer_time=30000(float64) initial_greeting=4000(float64) initial_silence=2500(float64) maximum_speech_length=3000(float64) maximum_words=5(float64) method=GET(string) silence=600(float64) time=4000(float64) url=https://example.com/m(string)", ""},
+		{"--machine-detection-method get", "method=GET(string)", ""},
 		{"--machine-detection-time 1999", "", "machine-detection-time"},
+		{"--machine-detection-time 10001", "", "machine-detection-time"},
+		{"--machine-detection-maximum-speech-length 999", "", "machine-detection-maximum-speech-length"},
+		{"--machine-detection-maximum-speech-length 6001", "", "machine-detection-maximum-speech-length"},
+		{"--machine-detection-initial-silence 1999", "", "machine-detection-initial-silence"},
+		{"--machine-detection-initial-silence 10001", "", "machine-detection-initial-silence"},
+		{"--machine-detection-maximum-words 11", "", "machine-detection-maximum-words"},
+		{"--machine-detection-initial-greeting 999", "", "machine-detection-initial-greeting"},
+		{"--machine-detection-initial-greeting 5001", "", "machine-detection-initial-greeting"},
+		{"--machine-detection-silence 5001", "", "machine-detection-silence"},
+		{"--machine-detection-answer-time 99", "", "machine-detection-answer-time"},
 		{"--machine-detection-maximum-words 0", "", "machine-detection-maximum-words"},
 		{"--machine-detection-silence 499", "", "machine-detection-silence"},
 		{"--machine-detection-answer-time 45001", "", "machine-detection-answer-time"},
@@ -179,7 +190,7 @@ func TestCallMake_machineDetectionFlags(t *testing.T) {
 		for _, body := range bodies {
 			for k, v := range body {
 				if name, ok := strings.CutPrefix(k, "machine_detection_"); ok {
-					got = append(got, fmt.Sprintf("%s=%v", name, v))
+					got = append(got, fmt.Sprintf("%s=%v(%T)", name, v, v))
 				}
 			}
 		}

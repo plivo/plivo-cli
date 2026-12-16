@@ -125,11 +125,11 @@ func init() {
 	callMakeCmd.Flags().StringVar(&callMakeHangupURL, "hangup-url", "", "URL hit when call ends")
 	callMakeCmd.Flags().StringVar(&callMakeRingURL, "ring-url", "", "URL hit when call starts ringing")
 	callMakeCmd.Flags().StringVar(&callMakeMachineDetect, "machine-detection", "", "answering-machine detection: true|hangup (off when omitted)")
-	callMakeCmd.Flags().StringVar(&callMakeMachineURL, "machine-detection-url", "", "webhook Plivo calls with the machine-detection result")
-	callMakeCmd.Flags().StringVar(&callMakeMachineMethod, "machine-detection-method", "", "HTTP method for --machine-detection-url: "+oneOf(callMachineMethods)+" (Plivo's default: POST)")
+	callMakeCmd.Flags().StringVar(&callMakeMachineURL, "machine-detection-url", "", "webhook Plivo calls with the machine-detection result (used with --machine-detection)")
+	callMakeCmd.Flags().StringVar(&callMakeMachineMethod, "machine-detection-method", "", "HTTP method for --machine-detection-url: "+oneOf(callMachineMethods)+" (used with --machine-detection; Plivo's default: POST)")
 	for i := range callMakeMachineTuning {
 		t := &callMakeMachineTuning[i]
-		callMakeCmd.Flags().IntVar(&t.val, t.flag, 0, fmt.Sprintf(t.usage, t.min, t.max))
+		callMakeCmd.Flags().IntVar(&t.val, t.flag, 0, fmt.Sprintf(t.usage, t.min, t.max)+" (used with --machine-detection)")
 	}
 	registerExplainFlag(callMakeCmd)
 
@@ -576,9 +576,10 @@ func runCallMake(cmd *cobra.Command, args []string) error {
 
 // callMakeMachineFields returns the machine-detection fields beyond
 // machine_detection that were given. The URL is sent as is, with or without
-// --machine-detection; a method or number the API does not take is refused
-// before any request.
+// --machine-detection; the method is case-insensitive, and a method or number
+// the API does not take is refused before any request.
 func callMakeMachineFields(cmd *cobra.Command) (map[string]any, error) {
+	callMakeMachineMethod = strings.ToUpper(strings.TrimSpace(callMakeMachineMethod))
 	if err := validateEnum("machine-detection-method", &callMakeMachineMethod, callMachineMethods...); err != nil {
 		return nil, err
 	}
