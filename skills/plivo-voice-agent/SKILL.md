@@ -17,7 +17,7 @@ This file asks the questions, keeps the card and picks the path. Read a `referen
 - Use the CLI for every Plivo step, `-o json` to read values. `plivo <command> --help` wins on flags. Never invent a flag, hangup code, host or IP. A missing command means an older CLI: ask the user to run `plivo upgrade`.
 - Every write is two commands, in every file: first with `--dry-run`, show the preview; after the user agrees, the same command with `--yes` in place of `--dry-run`; then read the result back. A yes to a group (sip.md "Create") covers each later preview that matches it; one that differs needs a new yes.
 - Money: Plivo bills number rent and calls (encrypted SIP calls cost extra per minute); a test can also cost on the user's platform or AI services. Before each billed step, check `cash_credits` (`whoami`), say what is billed and by whom, and ask. Show a price only for a number being rented. Never quote call prices or latency figures.
-- "No phone call" is not "free": `streams test`, a full readiness run or `simulate` without `--xml-only` sends audio the agent's AI services may bill. Ask the Readiness question once, before the first; one audio probe per setup (`streaming.md`). The echo test has no AI services: no question, and its probes are free (`echo-test.md`).
+- "No phone call" is not "free": `streams test`, a full readiness run or `streams simulate` without `--xml-only` sends audio the agent's AI services may bill. Ask the Readiness question once, before the first; one audio probe per setup (`streaming.md`). The echo test has no AI services: no question, and its probes are free (`echo-test.md`).
 - Never run `plivo login` (the user does). Never read, print or ask for an API key or password: the user writes them into `.env` with an editor; check key names only.
 - Before moving a number to an app or trunk (incoming), record its current `application` from `plivo numbers get <number> -o json`. That is the rollback. `numbers update` cannot put back an empty `application`: say so before you move it. Outgoing only moves nothing: no rollback.
 - Report only what you saw: checked, not known, or failed. A call worked only when the record, the agent's or platform's log and a person who heard it agree.
@@ -37,7 +37,7 @@ This file asks the questions, keeps the card and picks the path. Read a `referen
 ### Pre-check (read-only, free, before any question)
 
 1. `plivo --version`. Missing: ask the user to install it (`references/setup.md`).
-2. `plivo auth whoami -o json`. Exit 2: ask the user to run `plivo login` themselves. Note `cash_credits`: at 0 or less, say so now; free steps go on. Then `meta.currency` from `plivo account usage -o json`: **INR = India, USD = US**. Another currency: say this skill covers India and the US, point to the docs, stop. Empty: use the country of the account's voice numbers; none either: ask "Where is your Plivo account?" (header Country) · India · United States.
+2. `plivo auth whoami -o json`. Exit 2: ask the user to run `plivo login` themselves. Note `cash_credits`: at 0 or less, say so now; free steps go on. Then `data.meta.currency` from `plivo account usage -o json`: **INR = India, USD = US**. Another currency: say this skill covers India and the US, point to the docs, stop. Empty: use the country of the account's voice numbers; none either: ask "Where is your Plivo account?" (header Country) · India · United States.
 3. `plivo numbers list --services voice -o json`, then `plivo numbers get <number> -o json` for each (at most 5): city, country, and what it points at (app, trunk or nothing). Keep numbers of the account's country.
 4. India only. An Indian number on the account means KYC is done: an Indian number can only be rented with accepted KYC (do not check). No Indian number: `plivo numbers compliance list --country IN --status accepted -o json`; any row: KYC done.
 5. `plivo account applications list -o json` and `plivo sip trunks list --all -o json`, so nothing is built twice.
@@ -55,7 +55,7 @@ Your setup
 - US: leave out the KYC line and number the rest 1 and 2.
 - India, KYC not done: step 1 is next. Do it with the user from the CLI ("KYC from the CLI" in `india.md`, KYC question first). While it is under review, go on with Build and the agent check.
 - No voice number: step 2 is next. Rent one (`setup.md`, "A new number"), with the price and a yes. India: only after KYC is accepted. Not when a number kept at another provider comes over SIP: it needs none (`external-numbers.md`): "☑ 2. Number: yours, at <provider>".
-- A number already on an app whose answer XML has `<Stream>` (`simulate --xml-only`, free), or on a trunk: show it under the status ("Now: Audio Streaming, on <app>" or "SIP trunking, <trunk>") and still ask Build.
+- A number already on an app whose answer XML has `<Stream>` (`plivo voice streams simulate --answer-url <url> --answer-method <method> --xml-only -o json`, free: it fetches the answer URL as Plivo does and checks the XML, no call), or on a trunk: show it under the status ("Now: Audio Streaming, on <app>" or "SIP trunking, <trunk>") and still ask Build.
 - Steps done: tick them, then always ask Build (never skip it). When the message names a platform, mark SIP trunking "(recommended)".
 
 | Header | Question | Options |

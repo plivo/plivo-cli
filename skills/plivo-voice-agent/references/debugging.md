@@ -100,7 +100,7 @@ The agent's server reads `DialStatus` and `DialHangupCause` and falls back: anot
 | The caller hears silence while it rings | `dialMusic` on `<Dial>` |
 | A transfer from a direct SIP call (`external-numbers.md`) fails 3030 | `callerId` on `<Dial>`: a Plivo number the user rents |
 
-Every other code: `plivo docs show voice/troubleshooting/hangup-causes`. Full page: `plivo docs show voice/use-cases/transfer-to-human-agent/troubleshooting`.
+Every other code: `plivo docs show voice/troubleshooting/hangup-causes`. Full page: `plivo docs show voice/use-cases/transfer-to-human-agent`.
 
 ## SIP trunk calls (Zentrunk)
 

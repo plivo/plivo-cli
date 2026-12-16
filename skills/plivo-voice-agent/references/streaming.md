@@ -183,7 +183,7 @@ Pass when: the Result answer is "Yes, it worked", `call_duration` is 10 seconds 
 
 ## Transfer to a human
 
-For a streamed call whose answer URL the user's server controls. A platform on a SIP trunk transfers with SIP REFER instead (`sip.md`). Docs: `plivo docs show voice/use-cases/transfer-to-human-agent` (and its `did-forward`, `sip-auth-forward`, `multiparty-call` and `troubleshooting` pages).
+For a streamed call whose answer URL the user's server controls. A platform on a SIP trunk transfers with SIP REFER instead (`sip.md`). Docs: `plivo docs show voice/use-cases/transfer-to-human-agent`, and its live subpages `plivo docs show voice/use-cases/transfer-to-human-agent/sip-auth-forward` and `plivo docs show voice/use-cases/transfer-to-human-agent/multiparty-call`.
 
 | Header | Question | Options |
 |---|---|---|

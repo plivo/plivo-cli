@@ -5,8 +5,8 @@ Read this for outgoing calls ("Outbound", before the first call to anyone other 
 ## Go live: Audio Streaming
 
 - Host the agent on your own domain with a valid certificate, near the callers (Mumbai for India, US East or West for the US). A stopped or rotated tunnel turns every call into a 7011.
-- Run the checks in `streaming.md` ("My own agent", "Check it") against the production host. Then preview `plivo account applications update <app_id> --answer-url https://PROD/plivo/answer --hangup-url https://PROD/plivo/hangup --dry-run`, show the values being replaced, apply after approval.
-- Fallback answer URL: `applications update` has no flag for it. Preview `plivo api POST /Application/<app_id>/ --body '{"fallback_answer_url":"https://PROD/plivo/fallback"}' --dry-run`, then `--yes`. The fallback can return a `<Dial>` to a person (writing it: `plivo-voice-xml`).
+- Run the checks in `streaming.md` ("My own agent", "Check it") against the production host. Then preview `plivo account applications update <app_id> --answer-url https://PROD<answer path> --hangup-url https://PROD<hangup path> --dry-run`, show the values being replaced, apply after approval. Use the agent's real routes: a Plivo agent (`plivo-agent.md`) answers on `/answer`; for any other agent take the paths from its code or ask. Never assume a path or the port (a Pipecat example listens on 7860, a Plivo agent on 8000).
+- Fallback answer URL: `applications update` has no flag for it. Preview `plivo api POST /Application/<app_id>/ --body '{"fallback_answer_url":"https://PROD<fallback path>"}' --dry-run`, then `--yes`. The fallback can return a `<Dial>` to a person (writing it: `plivo-voice-xml`).
 - Readiness (`streaming.md`): no `fail`, and no tunnel warning.
 - Set `statusCallbackUrl` on `<Stream>`: the only push signal for `DroppedStream` and `DegradedStream`.
 - Make every callback handler idempotent: Plivo retries. Key stream callbacks on `StreamID` plus the event, call callbacks on `CallUUID`.
@@ -33,7 +33,7 @@ Read this for outgoing calls ("Outbound", before the first call to anyone other 
 
 Run these before the first call to anyone other than the user. A test call to the user's own phone needs only the first two (account currency, caller ID); consent and the rest wait.
 
-- **Account currency** (any number, any country): `meta.currency` from `plivo account usage -o json` (SKILL.md pre-check). `INR`: calls go to Indian numbers only, whatever the caller ID's country; stop any call outside India. Empty (not known): say an INR account cannot call outside India, ask the user to check the account's billing currency in the console, and offer an incoming test until then.
+- **Account currency** (any number, any country): `data.meta.currency` from `plivo account usage -o json` (SKILL.md pre-check). `INR`: calls go to Indian numbers only, whatever the caller ID's country; stop any call outside India. Empty (not known): say an INR account cannot call outside India, ask the user to check the account's billing currency in the console, and offer an incoming test until then.
 - **Caller ID:** a Plivo number rented on this account (`calls make --from` requires it). Any other caller ID fails 3030 on streamed calls; on SIP anything but a Plivo number on this account risks 4190. US: a rented Plivo number is the only way to STIR/SHAKEN attestation A. India: a Plivo-rented Indian number, which calls Indian numbers only.
 - Prove incoming first, or at least the agent checks in `streaming.md` or `sip.md`.
 - **Where calls go:** the destination country must be allowed in Geo Permissions (`setup.md`). Barred destinations fail with 2030 (streaming) or 4560/4650 (SIP).
