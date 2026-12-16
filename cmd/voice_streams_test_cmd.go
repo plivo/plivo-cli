@@ -125,6 +125,14 @@ func runVoiceStreamsTest(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return clierr.BadFlag("to", err.Error())
 	}
+	switch u.Scheme {
+	case "ws", "wss", "http", "https":
+	default:
+		return clierr.BadFlag("to", fmt.Sprintf("%q needs a ws://, wss://, http:// or https:// address (for example wss://agent.example.com/ws)", streamsTestTo))
+	}
+	if u.Host == "" {
+		return clierr.BadFlag("to", fmt.Sprintf("%q has no host", streamsTestTo))
+	}
 	signer, err := resolveStreamSigner()
 	if err != nil {
 		return err

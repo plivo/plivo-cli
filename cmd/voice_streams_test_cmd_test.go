@@ -448,6 +448,19 @@ func TestVoiceStreamsTest_badSignFormConnectsToNothing(t *testing.T) {
 	}
 }
 
+// A target without a scheme or host is refused as --to, with a key profile and
+// without one, before any signing or connection.
+func TestVoiceStreamsTest_targetNeedsSchemeAndHost(t *testing.T) {
+	setFakeCreds(t)
+	for _, to := range []string{"example.com/ws", "ftp://example.com/ws", "wss:///ws", "//example.com/ws"} {
+		err, _, _ := execCmd(t, "voice", "streams", "test", "--to", to, "--dry-run")
+		var ce *clierr.Error
+		if !errors.As(err, &ce) || ce.Code != clierr.CodeBadFlag || ce.Context["flag"] != "to" {
+			t.Errorf("--to %q: err = %v; want BAD_FLAG on --to", to, err)
+		}
+	}
+}
+
 func TestVoiceStreamsSimulate_badSignFormIsRefusedBeforeAnyRequest(t *testing.T) {
 	var tries atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { tries.Add(1) }))
