@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -489,6 +490,9 @@ func streamsTestRefused(target string, status int, signer streamSigner) *clierr.
 		hint = fmt.Sprintf("The upgrade was signed in the legacy http:// form, with profile %q's auth token. Plivo has signed the <Stream> URL as written since 23 Nov 2026: drop --sign-form legacy to sign as Plivo does now.", signer.profile)
 	case signer.profile != "":
 		hint = fmt.Sprintf("The upgrade was signed in the stream form (the URL as written), with profile %q's auth token. If your agent checks the older http:// form, update it (Plivo changed on 23 Nov 2026); --sign-form legacy tests the old form. If the endpoint checks another account's token, test again with --profile set to that account's profile.", signer.profile)
+		if strings.HasPrefix(strings.ToLower(target), "ws://") {
+			hint += " This address is ws://, which Plivo never signs on a real call: an agent that expects wss:// refuses it, so test through wss://, or use --sign-form legacy for a local test."
+		}
 	}
 	return &clierr.Error{
 		Code:       clierr.CodeAuthForbidden,

@@ -395,7 +395,7 @@ func TestVoiceStreamsTest_signForm(t *testing.T) {
 		name, endpointChecks, flag, wantForm, wantHint string
 	}{
 		{"stream endpoint, default", "stream", "", "stream", ""},
-		{"legacy endpoint, default", "legacy", "", "", "--sign-form legacy"},
+		{"legacy endpoint, default", "legacy", "", "", "which Plivo never signs on a real call"},
 		{"legacy endpoint, legacy form", "legacy", "legacy", "legacy", ""},
 		{"stream endpoint, legacy form", "stream", "legacy", "", "drop --sign-form legacy"},
 	} {
