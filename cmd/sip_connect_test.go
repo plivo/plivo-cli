@@ -130,7 +130,8 @@ func TestSIPConnectPlan_defaultOutputIsPinned(t *testing.T) {
 		"  - recommended: add --secure to step 4 (Plivo's LiveKit guide uses secure trunking for outbound calls; it is billed per minute).",
 		"  - In LiveKit, set up an inbound trunk and a dispatch rule that accept calls to your Plivo number.",
 		"  - In LiveKit, create an outbound trunk with the Plivo outbound trunk's trunk_domain (its Termination SIP Domain) as its address, the credential's username and password, and your Plivo number as its number (the caller ID: the trunk needs one).",
-		"  - If you turn on secure trunking in Plivo (--secure), turn it on in LiveKit too: media encryption on every LiveKit trunk you create, and TLS as the outbound trunk's transport.",
+		"  - If you turn on secure trunking in Plivo (--secure), turn on media encryption on the LiveKit inbound trunk too.",
+		"  - If you turn on secure trunking in Plivo (--secure), turn on media encryption on the LiveKit outbound trunk too, and set its transport to TLS.",
 		"  - Plivo's LiveKit guide: https://www.plivo.com/docs/voice-agents/sip-trunking/integration-guides/livekit",
 		"",
 	}, "\n")
@@ -521,8 +522,32 @@ func TestSIPConnectPlan_dryRunStillReads(t *testing.T) {
 
 // An Indian number on LiveKit adds the platform steps India needs, each only
 // for the direction it belongs to.
+// The secure-trunking line for a direction names only that direction's trunk:
+// TLS belongs to the outbound trunk, so an inbound plan never mentions it.
+func TestSIPConnectPlan_livekitSecureStepPerDirection(t *testing.T) {
+	for _, tc := range []struct {
+		direction, has, missing string
+	}{
+		{"inbound", "media encryption on the LiveKit inbound trunk", "TLS"},
+		{"outbound", "media encryption on the LiveKit outbound trunk too, and set its transport to TLS", "inbound trunk"},
+	} {
+		t.Run(tc.direction, func(t *testing.T) {
+			setFakeCreds(t)
+			complianceServer(t, complianceFixture{number: usNumberRecord})
+			err, stdout, _ := execCmd(t, "sip", "connect", "plan", "--number", "+14155551234", "--platform", "livekit", "--direction", tc.direction, "-o", "json")
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			actions := strings.Join(decodeConnectPlan(t, stdout).NextActions, "\n")
+			if !strings.Contains(actions, tc.has) || strings.Contains(actions, tc.missing) {
+				t.Errorf("want %q and no %q in:\n%s", tc.has, tc.missing, actions)
+			}
+		})
+	}
+}
+
 func TestSIPConnectPlan_livekitIndiaSteps(t *testing.T) {
-	const inbound, outbound = "take the inbound address from it: <project>.india.sip.livekit.cloud", `destination_country to "in"`
+	const inbound, outbound = "the inbound URI is the pinned project's <project>.india.sip.livekit.cloud", `destination_country to "in"`
 	for _, tc := range []struct {
 		direction    string
 		has, missing string
@@ -546,6 +571,10 @@ func TestSIPConnectPlan_livekitIndiaSteps(t *testing.T) {
 			}
 			if tc.missing != "" && strings.Contains(actions, tc.missing) {
 				t.Errorf("next_actions carries %q for the wrong direction:\n%s", tc.missing, actions)
+			}
+			// The India lines come after the platform's own steps.
+			if tc.direction == "outbound" && strings.Index(actions, "destination_country") < strings.Index(actions, "create an outbound trunk") {
+				t.Errorf("the India step comes before the outbound trunk step:\n%s", actions)
 			}
 		})
 	}

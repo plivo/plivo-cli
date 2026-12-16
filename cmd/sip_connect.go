@@ -386,7 +386,7 @@ func (c *connectPlan) build(p *sipPlatform, digits, userURI string) {
 	}
 	steps := p.steps
 	if strings.HasPrefix(digits, "91") {
-		steps = append(append([]sipPlatformStep(nil), p.indiaSteps...), steps...)
+		steps = append(append([]sipPlatformStep(nil), steps...), p.indiaSteps...)
 	}
 	for _, s := range steps {
 		if s.dir == "" || (s.dir == dirInbound && st.inbound != 0) || (s.dir == dirOutbound && st.outbound != 0) {
