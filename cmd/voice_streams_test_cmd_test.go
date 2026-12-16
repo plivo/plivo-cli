@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -302,9 +304,9 @@ func TestVoiceStreamsTest_reportsEndpointClose(t *testing.T) {
 	}
 }
 
-// #136: an endpoint that checks Plivo's signature, over http://host/path as
-// Plivo signs a stream, lets a logged-in test in. A refused upgrade says why
-// instead of blaming the network.
+// #136: an endpoint that checks Plivo's signature, over the stream URL as
+// written, lets a logged-in test in. A refused upgrade says why instead of
+// blaming the network.
 func TestVoiceStreamsTest_signsLikePlivo(t *testing.T) {
 	const profileToken = "ci-only-not-a-real-token" // setFakeCreds
 	for _, tc := range []struct{ name, endpointToken, wantHint string }{
@@ -324,7 +326,7 @@ func TestVoiceStreamsTest_signsLikePlivo(t *testing.T) {
 			}
 			plain := newStreamServer(t, nil)
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if !plivosig.Validate(tc.endpointToken, "http://"+r.Host+r.URL.Path, r.Method,
+				if !plivosig.Validate(tc.endpointToken, "ws://"+r.Host+r.URL.RequestURI(), r.Method,
 					r.Header.Get(plivosig.HeaderNonce), r.Header.Get(plivosig.HeaderSignature), nil) {
 					http.Error(w, "invalid signature", http.StatusForbidden)
 					return
@@ -356,5 +358,103 @@ func TestVoiceStreamsTest_profileOnTheSignInGoesUnsignedWithAWarning(t *testing.
 	res, _, err := streamsTestJSON(t, "--to", newStreamServer(t, nil).wsURL()+"/ws")
 	if err != nil || !res.Connected || res.Signed || len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "30-day sign-in") {
 		t.Errorf("err %v, result %+v; want a connection, signed false and one warning", err, res)
+	}
+}
+
+// The stream URL as Plivo's server signs it, from the vectors in plivosig:
+// scheme kept, decoded path, query sorted by key. A key that repeats is signed
+// by its first value only.
+func TestStreamSignURL_matchesPlivoServer(t *testing.T) {
+	const token, nonce = "test-auth-token", "12345678901234567890"
+	for _, c := range []struct{ uri, sig string }{
+		{"wss://example.com/media/stream?tenant=42&env=prod", "Ni6eSQI9zg/LjUt95Nlt5nTYA7FpL6CQuY2F+Yy3jyc="},
+		{"ws://example.com/media/stream?tenant=42&env=prod", "De3cjnXuPrS4pSTyrva6wFEYh9CpRgvlyaQ1gct9auo="},
+		{"wss://example.com:8443/ws/?b=2&a=1", "d4mqJrd9gtwO+Dfc7IT4u144WmmoPrnCjYUTmM3HBSk="},
+		{"wss://example.com/s?sig=abc%3D%3D&name=John+Doe", "WkbN9mLc0kqBHtOjlD4GiUIvDkZ+cSfqUsEKrF8ixmY="},
+		{"wss://example.com/my%20stream/ws?id=1", "5hGH/IknEopkorKviPg1OTVLJvkZ/oqs3GBHF9Si4mw="},
+		{"wss://example.com/s?name=Jos%C3%A9", "j0fffZVummAvqXtvGPkEVhnNDmDeFaTPXDP4CedUaow="},
+	} {
+		u, _ := url.Parse(c.uri)
+		got, err := plivosig.Compute(token, streamSignURL(u), http.MethodGet, nonce, nil)
+		if err != nil || got != c.sig {
+			t.Errorf("%s: signature %q (err %v), want Plivo's %q", c.uri, got, err, c.sig)
+		}
+	}
+	u, _ := url.Parse("wss://h.example/s?b=2&a=1&a=9")
+	if got, want := streamSignURL(u), "wss://h.example/s?a=1&b=2"; got != want {
+		t.Errorf("a repeated key signed as %q, want %q (first value only)", got, want)
+	}
+}
+
+// --sign-form picks the form the upgrade is signed in, once: an endpoint that
+// checks the other form refuses it and the hint says how to test that form.
+func TestVoiceStreamsTest_signForm(t *testing.T) {
+	setFakeCreds(t)
+	const profileToken = "ci-only-not-a-real-token"
+	for _, tc := range []struct {
+		name, endpointChecks, flag, wantForm, wantHint string
+	}{
+		{"stream endpoint, default", "stream", "", "stream", ""},
+		{"legacy endpoint, default", "legacy", "", "", "--sign-form legacy"},
+		{"legacy endpoint, legacy form", "legacy", "legacy", "legacy", ""},
+		{"stream endpoint, legacy form", "stream", "legacy", "", "drop --sign-form legacy"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var tries atomic.Int64
+			plain := newStreamServer(t, nil)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				tries.Add(1)
+				signedOver := "ws://" + r.Host + r.URL.RequestURI()
+				if tc.endpointChecks == "legacy" {
+					signedOver = "http://" + r.Host + r.URL.Path
+				}
+				if !plivosig.Validate(profileToken, signedOver, r.Method,
+					r.Header.Get(plivosig.HeaderNonce), r.Header.Get(plivosig.HeaderSignature), nil) {
+					http.Error(w, "invalid signature", http.StatusForbidden)
+					return
+				}
+				plain.Config.Handler.ServeHTTP(w, r)
+			}))
+			t.Cleanup(srv.Close)
+			args := []string{"--to", "ws" + strings.TrimPrefix(srv.URL, "http") + "/ws?agent=1"}
+			if tc.flag != "" {
+				args = append(args, "--sign-form", tc.flag)
+			}
+			if tc.wantHint == "" {
+				res, _, err := streamsTestJSON(t, args...)
+				if err != nil || !res.Connected || res.SignedForm != tc.wantForm {
+					t.Fatalf("err %v, connected %v, signed_form %q; want a connection signed in the %s form", err, res.Connected, res.SignedForm, tc.wantForm)
+				}
+				return
+			}
+			err, _, _ := execCmd(t, append([]string{"voice", "streams", "test", "--duration", "1", "-o", "json"}, args...)...)
+			var ce *clierr.Error
+			if !errors.As(err, &ce) || ce.Code != clierr.CodeAuthForbidden || !strings.Contains(ce.Hint, tc.wantHint) || tries.Load() != 1 {
+				t.Fatalf("err = %v after %d tries; want AUTH_FORBIDDEN with a hint naming %q, after one try", err, tries.Load(), tc.wantHint)
+			}
+		})
+	}
+}
+
+func TestVoiceStreamsTest_badSignFormConnectsToNothing(t *testing.T) {
+	setFakeCreds(t)
+	var tries atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { tries.Add(1) }))
+	t.Cleanup(srv.Close)
+	err, _, _ := execCmd(t, "voice", "streams", "test", "--to", "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws", "--sign-form", "wss")
+	var ce *clierr.Error
+	if !errors.As(err, &ce) || ce.Code != clierr.CodeBadFlag || tries.Load() != 0 {
+		t.Fatalf("err = %v, %d requests; want BAD_FLAG and none sent", err, tries.Load())
+	}
+}
+
+func TestVoiceStreamsSimulate_badSignFormIsRefusedBeforeAnyRequest(t *testing.T) {
+	var tries atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { tries.Add(1) }))
+	t.Cleanup(srv.Close)
+	err, _, _ := execCmd(t, "voice", "streams", "simulate", "--answer-url", srv.URL+"/answer", "--sign-form", "http")
+	var ce *clierr.Error
+	if !errors.As(err, &ce) || ce.Code != clierr.CodeBadFlag || tries.Load() != 0 {
+		t.Fatalf("err = %v, %d requests; want BAD_FLAG and none sent", err, tries.Load())
 	}
 }

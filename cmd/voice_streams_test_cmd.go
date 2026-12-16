@@ -34,6 +34,7 @@ var (
 	streamsTestBidirectional bool
 	streamsTestExpectAudio   bool
 	streamsTestInsecure      bool
+	streamsTestSignForm      string
 )
 
 var voiceStreamsTestCmd = &cobra.Command{
@@ -51,11 +52,14 @@ does the same and exits 1 when no playAudio comes back.
 
 When a profile that holds an account key is logged in, the upgrade is signed
 as Plivo signs a stream: X-Plivo-Signature-V3, keyed with the profile's auth
-token over the http:// form of --to without its query, so an endpoint that
-checks Plivo's signature lets it in. --profile signs for another account.
-Logged out, or on a profile from a browser login (the 30-day sign-in, which
-holds no key), the upgrade goes unsigned, with a warning; -o json says which
-in signed.
+token over --to as written (its scheme, host, port and path, then its query
+sorted by key), so an endpoint that checks Plivo's signature lets it in.
+--sign-form legacy signs the http:// form without the query instead, which
+is what Plivo sent before 23 Nov 2026: use it only to test an agent that
+still checks that form. One attempt is made, in the form you chose.
+--profile signs for another account. Logged out, or on a profile from a
+browser login (the 30-day sign-in, which holds no key), the upgrade goes
+unsigned, with a warning; -o json says which in signed and signed_form.
 
 No call is placed: this checks that your handler accepts the Plivo stream
 shape before you wire it up to a real number.`,
@@ -76,6 +80,7 @@ func init() {
 	voiceStreamsTestCmd.Flags().BoolVar(&streamsTestBidirectional, "bidirectional", false, "also read frames back from the endpoint (test bot→caller path)")
 	voiceStreamsTestCmd.Flags().BoolVar(&streamsTestExpectAudio, "expect-audio", false, "exit 1 unless playAudio comes back (implies --bidirectional); the test audio is a tone, not speech, so only an echo-style bot or one that speaks first answers")
 	voiceStreamsTestCmd.Flags().BoolVar(&streamsTestInsecure, "insecure", false, "skip TLS verification (self-signed dev certs only)")
+	voiceStreamsTestCmd.Flags().StringVar(&streamsTestSignForm, "sign-form", signFormStream, signFormHelp)
 	_ = voiceStreamsTestCmd.MarkFlagRequired("to")
 
 	voiceStreamsCmd.AddCommand(voiceStreamsTestCmd)
@@ -96,6 +101,7 @@ type streamsTestResult struct {
 
 	LatencyMs       int64    `json:"latency_ms"`        // WebSocket connect time
 	Signed          bool     `json:"signed"`            // the upgrade carried Plivo's signature
+	SignedForm      string   `json:"signed_form"`       // stream or legacy; empty when unsigned
 	PlayAudioFrames int      `json:"play_audio_frames"` // playAudio frames carrying audio
 	FirstResponseMs *int64   `json:"first_response_ms"` // first media frame sent to first playAudio back; null when none
 	Warnings        []string `json:"warnings"`
@@ -111,6 +117,9 @@ func runVoiceStreamsTest(cmd *cobra.Command, _ []string) error {
 	if err := wsproxy.ValidateCodecRate(streamsTestCodec, streamsTestRate); err != nil {
 		return clierr.BadFlag("codec", err.Error())
 	}
+	if err := checkSignForm(streamsTestSignForm); err != nil {
+		return err
+	}
 	u, err := url.Parse(streamsTestTo)
 	if err != nil {
 		return clierr.BadFlag("to", err.Error())
@@ -119,6 +128,7 @@ func runVoiceStreamsTest(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
+	signer.form = streamsTestSignForm
 	header, err := signer.upgrade(u)
 	if err != nil {
 		return err
@@ -126,7 +136,7 @@ func runVoiceStreamsTest(cmd *cobra.Command, _ []string) error {
 	if dryRunFlag {
 		signed := "unsigned"
 		if signer.signedBy() != "" {
-			signed = "signed for profile " + signer.profile
+			signed = fmt.Sprintf("signed for profile %s, %s form", signer.profile, signer.signedForm())
 		}
 		fmt.Fprintf(os.Stderr, "[dry-run] Would connect to %s (%s) and stream %ds of %s audio at %d Hz\n",
 			streamsTestTo, signed, streamsTestDuration, streamsTestCodec, streamsTestRate)
@@ -204,7 +214,7 @@ func (p streamsProbe) run(ctx context.Context, out io.Writer, quiet bool) (strea
 		}
 	}
 
-	result := streamsTestResult{Codec: p.codec, Rate: p.rate, Bidirectional: p.readBack, Signed: p.signer.signedBy() != "", Warnings: []string{}}
+	result := streamsTestResult{Codec: p.codec, Rate: p.rate, Bidirectional: p.readBack, Signed: p.signer.signedBy() != "", SignedForm: p.signer.signedForm(), Warnings: []string{}}
 	warn := func(msg string) {
 		result.Warnings = append(result.Warnings, msg)
 		if !quiet {
@@ -237,7 +247,7 @@ func (p streamsProbe) run(ctx context.Context, out io.Writer, quiet bool) (strea
 	if !quiet {
 		signedAs := ""
 		if p.signer.signedBy() != "" {
-			signedAs = fmt.Sprintf(", signed with profile %q", p.signer.profile)
+			signedAs = fmt.Sprintf(", signed with profile %q, %s form", p.signer.profile, p.signer.signedForm())
 		}
 		fmt.Fprintf(out, "✓ Connection established (%dms%s)\n", result.LatencyMs, signedAs)
 	}
@@ -372,8 +382,35 @@ func (p streamsProbe) run(ctx context.Context, out io.Writer, quiet bool) (strea
 // keyed with the logged-in profile's auth token, so an endpoint that checks
 // the signature lets them in. Logged out it is the zero value and signs
 // nothing; a profile on the 30-day sign-in holds no token, so it signs nothing
-// either.
-type streamSigner struct{ profile, authID, token string }
+// either. form is how a WebSocket upgrade is signed; empty is the stream form.
+type streamSigner struct{ profile, authID, token, form string }
+
+// The forms a WebSocket upgrade can be signed in. Since 23 Nov 2026 Plivo
+// signs the <Stream> URL as written; before, it signed the http:// form.
+const (
+	signFormStream = "stream"
+	signFormLegacy = "legacy"
+	signFormHelp   = "how the upgrade is signed: stream (the URL as written, as Plivo signs it now) | legacy (the http:// form Plivo used before 23 Nov 2026)"
+)
+
+// checkSignForm rejects a --sign-form value before anything is sent.
+func checkSignForm(form string) error {
+	if form != signFormStream && form != signFormLegacy {
+		return clierr.BadFlag("sign-form", fmt.Sprintf("%q is not stream or legacy", form))
+	}
+	return nil
+}
+
+// signedForm is the form the upgrade is signed in; empty when it goes unsigned.
+func (s streamSigner) signedForm() string {
+	switch {
+	case s.signedBy() == "":
+		return ""
+	case s.form == signFormLegacy:
+		return signFormLegacy
+	}
+	return signFormStream
+}
 
 // signedBy is the profile that signs, "" when none can.
 func (s streamSigner) signedBy() string {
@@ -388,8 +425,7 @@ func (s streamSigner) keyless() bool { return s.profile != "" && s.token == "" }
 
 // keylessUnsigned says why a request went unsigned, and what to do about it.
 const keylessUnsigned = "this profile runs on the 30-day sign-in and holds no account key to sign with, " +
-	"so a server that checks Plivo's signature refuses it. Use a profile that still holds a key from an earlier login, " +
-	"or turn the check off on the endpoint while you test."
+	"so a server that checks Plivo's signature refuses it. Use a profile that still holds a key from an earlier login."
 
 func resolveStreamSigner() (streamSigner, error) {
 	p, profile, err := config.Resolve(profileFlag)
@@ -417,10 +453,29 @@ func (s streamSigner) sign(rawURL, method string, params map[string]string) (htt
 	return http.Header{plivosig.HeaderSignature: {sig}, plivosig.HeaderNonce: {nonce}}, nil
 }
 
-// upgrade signs a WebSocket upgrade as Plivo signs a stream: a GET over the
-// http:// form of the URL, without its query.
+// upgrade signs a WebSocket upgrade as a GET over the URL in the signer's
+// form.
 func (s streamSigner) upgrade(u *url.URL) (http.Header, error) {
-	return s.sign("http://"+u.Host+u.EscapedPath(), http.MethodGet, nil)
+	if s.form == signFormLegacy {
+		return s.sign("http://"+u.Host+u.EscapedPath(), http.MethodGet, nil)
+	}
+	return s.sign(streamSignURL(u), http.MethodGet, nil)
+}
+
+// streamSignURL is the URL as Plivo signs a <Stream> now: scheme, host, port
+// and path as written, then the query. plivosig sorts the query by key and
+// decodes it, as Plivo does. Plivo signs only the first value of a key that
+// repeats, so the others are dropped here.
+func streamSignURL(u *url.URL) string {
+	q := u.Query()
+	for k, v := range q {
+		q[k] = v[:1]
+	}
+	out := u.Scheme + "://" + u.Host + u.EscapedPath()
+	if enc := q.Encode(); enc != "" {
+		out += "?" + enc
+	}
+	return out
 }
 
 // streamsTestRefused reports a 401 or 403 on the upgrade: the endpoint
@@ -430,15 +485,17 @@ func streamsTestRefused(target string, status int, signer streamSigner) *clierr.
 	switch {
 	case signer.keyless():
 		hint = "The upgrade was unsigned: " + keylessUnsigned
+	case signer.signedForm() == signFormLegacy:
+		hint = fmt.Sprintf("The upgrade was signed in the legacy http:// form, with profile %q's auth token. Plivo has signed the <Stream> URL as written since 23 Nov 2026: drop --sign-form legacy to sign as Plivo does now.", signer.profile)
 	case signer.profile != "":
-		hint = fmt.Sprintf("The upgrade was signed like Plivo's, with profile %q's auth token. If the endpoint checks another account's token, test again with --profile set to that account's profile.", signer.profile)
+		hint = fmt.Sprintf("The upgrade was signed in the stream form (the URL as written), with profile %q's auth token. If your agent checks the older http:// form, update it (Plivo changed on 23 Nov 2026); --sign-form legacy tests the old form. If the endpoint checks another account's token, test again with --profile set to that account's profile.", signer.profile)
 	}
 	return &clierr.Error{
 		Code:       clierr.CodeAuthForbidden,
 		Message:    target + " refused the WebSocket upgrade",
 		Hint:       hint,
 		StatusCode: status,
-		Context:    map[string]any{"target": target, "signed": signer.signedBy() != ""},
+		Context:    map[string]any{"target": target, "signed": signer.signedBy() != "", "signed_form": signer.signedForm()},
 	}
 }
 
