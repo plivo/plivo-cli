@@ -112,7 +112,7 @@ func init() {
 	callListCmd.Flags().BoolVar(&callListLive, "live", false, "list the UUIDs of the calls in progress, not call records (takes no other list flag)")
 	callGetCmd.Flags().BoolVar(&callGetLive, "live", false, "get a call in progress, not its record (written once the call ends)")
 
-	callMakeCmd.Flags().StringVar(&callMakeFrom, "from", "", "source number (E.164) — must be on your account (required)")
+	callMakeCmd.Flags().StringVar(&callMakeFrom, "from", "", "source number (E.164), must be on your account (required)")
 	_ = callMakeCmd.MarkFlagRequired("from")
 	callMakeCmd.Flags().StringVar(&callMakeTo, "to", "", "destination: an E.164 number or a sip: URI, or several joined with < (required)")
 	_ = callMakeCmd.MarkFlagRequired("to")
