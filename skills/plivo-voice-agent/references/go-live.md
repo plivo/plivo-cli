@@ -5,7 +5,7 @@ Read this for outgoing calls ("Outbound", before the first call to anyone other 
 ## Go live: Audio Streaming
 
 - Host the agent on your own domain with a valid certificate, near the callers (Mumbai for India, US East or West for the US). A stopped or rotated tunnel turns every call into a 7011.
-- Run the checks in `streaming.md` ("My own agent", "Check it") against the production host. Then preview `plivo account applications update <app_id> --answer-url https://PROD<answer path> --hangup-url https://PROD<hangup path> --dry-run`, show the values being replaced, apply after approval. Use the agent's real routes: a Plivo agent (`plivo-agent.md`) answers on `/answer`; for any other agent take the paths from its code or ask. Never assume a path or the port (a Pipecat example listens on 7860, a Plivo agent on 8000).
+- Run the checks in `streaming.md` ("My own agent", "Check it") against the production host. Then preview `plivo account applications update <app_id> --answer-url https://PROD<answer path> --hangup-url https://PROD<hangup path> --dry-run`, show the values being replaced, apply after approval. Use the agent's real routes: a Plivo agent (`plivo-agent.md`) answers on `/answer`; for any other agent take the paths from its code or ask. Never assume a path or a port.
 - Fallback answer URL: preview `plivo account applications update <app_id> --fallback-answer-url https://PROD<fallback path> --dry-run`, then `--yes`. The fallback can return a `<Dial>` to a person (writing it: `plivo-voice-xml`).
 - Readiness (`streaming.md`): no `fail`, and no tunnel warning.
 - Set `statusCallbackUrl` on `<Stream>`: the only push signal for `DroppedStream` and `DegradedStream`.
