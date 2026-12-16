@@ -17,14 +17,14 @@ The package needs Python 3.12, 3.13 or 3.14 (Pipecat does not run on 3.15 yet), 
 | Models | Which AI services should run your agent? You need an account and a key for each. | Deepgram + OpenAI (recommended): "Deepgram listens, OpenAI thinks, and Plivo's Koyal voice speaks." · Sarvam + OpenAI: "Sarvam listens, which suits Indian languages." · Other Pipecat services: "I'll point you to the model guide." |
 
 - Deepgram + OpenAI: extras `deepgram,openai`; keys `DEEPGRAM_API_KEY` and `OPENAI_API_KEY`.
-- Sarvam + OpenAI: extras `sarvam,openai`; keys `SARVAM_API_KEY` and `OPENAI_API_KEY`. Take the Sarvam import and settings from `plivo docs show voice-agents/audio-streaming/integration-guides/pipecat/sarvam-openai`.
-- Other: `plivo docs show voice-agents/audio-streaming/integration-guides/pipecat/choose-models` lists them (if it is not found, `plivo docs search "pipecat models"`). Each service is a Pipecat extra, `pipecat-ai[<extra>]`, and its own key name.
+- Sarvam + OpenAI: extras `sarvam,openai`; keys `SARVAM_API_KEY` and `OPENAI_API_KEY`. In `voice_agent.py` use `from pipecat.services.sarvam.stt import SarvamSTTService` and `SarvamSTTService(api_key=os.environ["SARVAM_API_KEY"])`. The docs page `plivo docs show voice-agents/audio-streaming/integration-guides/pipecat/sarvam-openai` is for the languages: its `from pipecat.services.sarvam import ...` line fails on Pipecat 1.18.
+- Other: `plivo docs show voice-agents/audio-streaming/integration-guides/pipecat/choose-models` lists them (if it is not found, `plivo docs search pipecat models`). Each service is a Pipecat extra, `pipecat-ai[<extra>]`, and its own key name.
 
 Always `PLIVO_AUTH_ID` and `PLIVO_AUTH_TOKEN` too (the token is what the signature check uses; the ID is for the Koyal voice): their values are on the first page of the Plivo console. `PUBLIC_URL` goes on the start command (step 5), not in `.env`.
 
 ## 3. Install
 
-Ask:
+Already set up (a `.venv` where `.venv/bin/pip show plivo-voice-agent` prints 0.2.1 or later, and a Python file with `from plivo_agent import Agent`): skip this step and step 4's file, say so in one line, and go on with step 4's key check. Otherwise ask:
 
 | Header | Question | Options |
 |---|---|---|
@@ -35,7 +35,7 @@ Install it:
 ```bash
 test -d .venv || <python> -m venv .venv                                         # the interpreter from step 1
 .venv/bin/python --version                                                      # must print 3.12, 3.13 or 3.14
-.venv/bin/pip install plivo-voice-agent "pipecat-ai[deepgram,openai]"        # the extras from the Models answer
+.venv/bin/pip install "plivo-voice-agent>=0.2.1" "pipecat-ai[deepgram,openai]"   # the extras from the Models answer
 .venv/bin/pip show plivo-voice-agent | grep -i '^version'                      # 0.2.1 or later
 ```
 
@@ -81,22 +81,23 @@ Another model pair changes the two imports and the two `lambda` lines (step 2). 
 Keys: the user writes them into `.env` with an editor, never in chat. Tell them the names to add (step 2's keys); never read, print or ask for a value. Check names only, one at a time, each prints `set` or `missing`:
 
 ```bash
-for k in PLIVO_AUTH_ID PLIVO_AUTH_TOKEN DEEPGRAM_API_KEY OPENAI_API_KEY; do grep -qE "^$k=.+" .env && echo "$k set" || echo "$k missing"; done
+for k in PLIVO_AUTH_ID PLIVO_AUTH_TOKEN <the Models answer's keys>; do grep -qE "^$k=.+" .env && echo "$k set" || echo "$k missing"; done
 ```
 
 India: an Indian number needs KYC accepted first (`india.md`). Where the agent runs: say once, "For an Indian number, your agent must run in India."
 
 ## 5. The temporary link, then start the agent
 
-"The temporary link" in `streaming.md`, on port 8000 (the agent starts after `PUBLIC_URL` is set, and `PORT=<n>` moves it). Pass the link on the start command as `PUBLIC_URL`, with no slash at the end: it is not a secret, and `.env` stays the user's alone. A `PUBLIC_URL=` line already in `.env` is overridden. Start the agent in the background and keep it running until the test is over:
+"The temporary link" in `streaming.md`, on port 8000 (the agent starts after `PUBLIC_URL` is set, and `PORT=<n>` moves it). Pass the link on the start command as `PUBLIC_URL`, with no slash at the end: it is not a secret, and `.env` stays the user's alone. A `PUBLIC_URL=` line already in `.env` is overridden. The echo test's link (port 8765) cannot be reused: stop it and start a new link on port 8000. Start the agent in the background, into a log, and keep it running until the test is over:
 
 ```bash
-( set -a; . ./.env; set +a; PUBLIC_URL=https://<the link> exec .venv/bin/python voice_agent.py )
+( set -a; . ./.env; set +a; PUBLIC_URL=https://<the link> exec .venv/bin/python voice_agent.py ) > agent.log 2>&1 &
+grep -c "Uvicorn running" agent.log        # wait for 1 (a few seconds); 0 after 30 seconds: read agent.log, see debugging.md
 ```
 
 Each new link needs this restart with the new address and the app's answer URL changed again.
 
-The terminal prints one line when a call connects and one when it ends; the prompt and what is said are not logged.
+The log has one `Call <id> connected` line when a call connects and `Call ended` when it ends; the prompt and what is said are not logged. After the test call, `grep -c "connected" agent.log` should print 1. `agent.log` holds call IDs: say so, and delete it with the rest at the end.
 
 ## 6. Free checks (no call, no AI services)
 
@@ -110,7 +111,7 @@ No audio probe here: it would run the user's AI services, and the test call does
 
 - **The app:** "The app" in `streaming.md`, with `<bot>` = `plivo`, answer URL `<PUBLIC_URL>/answer`, method POST.
 - **Link the number** (incoming): "Link the number" in `streaming.md`, with its preview and yes.
-- **Test call:** the Call in question in SKILL.md, worded: "Call <number, in full> from your phone now and talk to the agent for 10 seconds. Plivo bills a short incoming call, and your AI services (<Deepgram and OpenAI>) bill their own usage. The voice, Koyal, bills your Plivo account." Then the Result question and "Check the call record" in `streaming.md`. A failed call is Debug in SKILL.md.
+- **Test call:** the Call in question in SKILL.md, worded: "Call <number, in full> from your phone now and talk to the agent for 10 seconds. Plivo bills a short incoming call, and your AI services (<the services from the Models answer>) bill their own usage. The voice, Koyal, bills your Plivo account." Then the Result question and "Check the call record" in `streaming.md`. A failed call is Debug in SKILL.md.
 
 ## 8. Outbound (optional)
 
@@ -130,12 +131,12 @@ Yes: the Your phone question (SKILL.md) and `india.md` for an Indian phone. Then
 ( set -a; . ./.env; set +a; PUBLIC_URL=https://<the link> PLIVO_NUMBER=<+Plivo number> exec .venv/bin/python voice_agent.py <+phone> )      # prints Plivo's request id
 ```
 
-Check the record as in "Check the call record" (`streaming.md`). To answer incoming calls again, set `DIRECTION` back and restart.
+The command prints Plivo's request ID, not a call ID, and `calls get` does not know it yet. Before it, run the readiness check, `plivo voice streams readiness --from <+Plivo number> --to <+phone> --answer-url <PUBLIC_URL>/answer --answer-method POST --xml-only -o json` (`streaming.md`, "Readiness"), and fix every `fail`. An Indian caller ID can only call Indian numbers (`india.md`). Never run the dial command again after a timeout or an error: a second run is a second billed call. Find the call instead: `plivo voice calls list --to <+phone> --limit 5 -o json`, take the one placed after the noted time, then "Check the call record" (`streaming.md`). To answer incoming calls again, set `DIRECTION` back and restart.
 
 ## 9. Finish
 
 - Headline: the agent answered a real call, and the call record, the agent's log lines and the user agree; any direction not tested is "not known".
-- Built: `voice_agent.py`, `.venv`, the app and the link, each with its rollback (the keys in `.env` are the user's). Stop the agent and the temporary link when the test is over.
+- Built: `voice_agent.py`, `.venv`, `agent.log`, the app and the link, each with its rollback (the keys in `.env` are the user's). Stop the agent and the temporary link when the test is over.
 - "The agent answers only while it and the temporary link run. A new link changes `PUBLIC_URL` on the start command and the app's answer URL."
 - Going live: `go-live.md` (a stable address instead of the temporary link).
 - Docs: `plivo docs show voice-agents/audio-streaming/integration-guides/pipecat/overview`.

@@ -208,20 +208,20 @@ var shippedFileDigests = map[string]map[string][]string{
 	"plivo-voice-agent": {
 		"SKILL.md": {
 			"021e66de1f5247c419e78e3f32fff8ba2a2fd08647c7156747f5e04a121de97d",
-			"099058267fdbc0a2b50ec39005eb6b1e390a55c47e58384a0bf37095a34b73d8",
 			"35921bdb4bd2e74d51c2099b2fda304f72f96ac398d34c5750de03f15ee835cc",
+			"3ed7b1747a75cae8bf7f6ec62189a69dec6bb547cf121d88dc28bb79839608a8",
 			"667fd54f080b945861fc36c53f88a42299be819fc9a09b9c25f95e057ee1816f",
 			"701885767592828858b44cb4acdabea892bebbfc5ac0862541e79171eb7df92c",
 			"d8ae974292ee51c5caea57497d44279651f72ab136186cad7bc0c267ce849a21",
 		},
 		"references/debugging.md": {
-			"bf20ea1a51e372ef4fc5dfb6050577874fbe4ffe68e086feba1cd0962b0c20cb",
 			"e74600349d19693d689952c6a96f917f96e5276408702d4d7a1d357962497fc8",
+			"ed6906b0beba7a9230586324d338081363aeedb81b781b9d744bf3d0bed6f7ff",
 		},
 		"references/echo-test.md": {
 			"34f790fb323c4583e6528866f842694f9513523ee63cdf599efdc8c2a96df199",
 			"4c007be0cb3ab676a093f77d27ede4925156cd66191a1e24e03e45a421fb3c69",
-			"9ab4e68bdbe250347f89814344cf200be8e1ee14fb2969ff38b3eba1189b1e19",
+			"ba5d813682b02a911b8a09d4508c79d2a1d480416c7fae96f7791eac8e3942c6",
 		},
 		"references/external-numbers.md": {
 			"0ca5bdc8528ccb60933958f766880261c7efbab7a3af4ed29cc6c7779a4dd234",
@@ -229,7 +229,7 @@ var shippedFileDigests = map[string]map[string][]string{
 			"fdfd88b799ddd2508348030179710551f8a5070ad6373ff252b62c11d1c0e7a7",
 		},
 		"references/go-live.md": {
-			"0f47fb5f9475c05b732fc24b2174c6fa91278d3949a30586c3a1833a91dc441c",
+			"8c4bba724b91cfd515b325b6b425a59ddf2249744782ef000bc0bd58d36ea4f9",
 			"b00ea94ad2db8b0861e5b49a357b4c01de2044e90ba41e67ee65692886c584d3",
 		},
 		"references/india.md": {
@@ -237,7 +237,7 @@ var shippedFileDigests = map[string]map[string][]string{
 			"e8a17714bb2ca0a8a436d416d200078d77e554109104c27b2ca22ee9add9552e",
 		},
 		"references/plivo-agent.md": {
-			"0f7df46cc265c49ead177e9ce4c8b74d3cb06789e85b7067fed908b652d83b7e",
+			"00adfc8bc9bfd7c47ec780c3a1a36c2eb1bc7718513388fb593ce29bc10e487a",
 		},
 		"references/setup.md": {
 			"4866b1a88bc6158366b04ed8e8254ec9be25eea24953094e3c789c65027e698a",
@@ -254,8 +254,8 @@ var shippedFileDigests = map[string]map[string][]string{
 		},
 		"references/streaming.md": {
 			"21bb377f02a501359dd0fcea9bcdc4d613ccab3b4e83cee0a39f7d0a6f07e3b9",
+			"86221217d7c50ac61050f8270bec65428414117e6e5610d1525e6b7e2150557d",
 			"8756a0f61b44fbb2e07a30bcdec475736521895f993d7d7e9e4ed8126a3fb496",
-			"9df270e03ddf35c819f2b3111e52c1eb6877e3a5dc481231975cfa7e912e05db",
 			"9f1a18ad5d1b4602446d5057464c93186668d4d202f7d50a17bd4032be278d8a",
 			"cc69af22bcf69948c11cdbdecc7bb6b2d27ce52981cd48d0d0ee48756492c30c",
 		},

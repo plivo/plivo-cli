@@ -8,7 +8,7 @@ license: Apache-2.0
 
 From "I have (or want) a voice agent" to a Plivo number that reaches it, then go-live. Two paths: Audio Streaming (the Plivo agent, your own agent or an echo test) or SIP trunking.
 
-Covers India (an INR organisation, Indian numbers) and the US (a USD organisation, US numbers). For any other country say so and point to `plivo docs search "voice agent"`.
+Covers India (an INR organisation, Indian numbers) and the US (a USD organisation, US numbers). For any other country say so and point to `plivo docs search voice agent`.
 
 This file asks the questions, keeps the card and picks the path. Read a `references/` file only when the Route table sends you there. A missing file means an incomplete install: ask the user to run `plivo skill install voice-agent`.
 
@@ -42,7 +42,7 @@ This file asks the questions, keeps the card and picks the path. Read a `referen
 3. `plivo numbers list --services voice -o json`, then `plivo numbers get <number> -o json` for each (at most 5): city, country, and what it points at (app, trunk or nothing). Keep numbers of the account's country.
 4. India only. An Indian number on the account means KYC is done: an Indian number can only be rented with accepted KYC (do not check). No Indian number: `plivo numbers compliance list --country IN --status accepted -o json`; any row: KYC done.
 5. `plivo account applications list -o json` and `plivo sip trunks list --all -o json`, so nothing is built twice.
-6. In the project folder: a Pipecat or LiveKit project, a Vapi or Retell config, an answer route (`/answer`, `/plivo`, Pipecat's `server.py`), a variable with the agent's address (such as `AGENT_URL`). Names only, never a value.
+6. In the project folder: a Plivo agent project (`from plivo_agent import Agent` in a Python file, or `plivo-voice-agent` in `requirements.txt` or `pyproject.toml`), a Pipecat or LiveKit project, a Vapi or Retell config, an answer route (`/answer`, `/plivo`, Pipecat's `server.py`), a variable with the agent's address (such as `AGENT_URL`). Names only, never a value.
 
 If the message has a call ID, a hangup code or "my call fails": run steps 1 and 2 only and go to **Debug**. Otherwise, whatever the user asked, print the status first:
 
@@ -63,7 +63,7 @@ Your setup
 |---|---|---|
 | Build | How will you connect your voice agent to calls? | Audio Streaming: "Plivo sends the call's audio to your WebSocket. For Pipecat or your own code." · SIP trunking: "Plivo sends the call to a voice platform such as LiveKit, ElevenLabs, Vapi or Retell." |
 
-Audio Streaming, then ask Agent, unless the user already chose (they named an agent's address, asked for the echo test or for the Plivo agent). A project found on disk (pre-check step 6) only sets which option is "(recommended)":
+Audio Streaming, then ask Agent, unless the user already chose (they named an agent's address, asked for the echo test or for the Plivo agent). A project found on disk (pre-check step 6) only sets which option is "(recommended)", a Plivo agent project marking Plivo agent:
 
 | Header | Question | Options |
 |---|---|---|
@@ -191,6 +191,6 @@ If an incoming number came from another app or trunk, ask "Done testing. What sh
 
 ## When this skill does not have the answer
 
-`plivo docs search "<terms>"`, then `plivo docs show <path> -o table`. If `plivo docs` fails, do not run it again: read `https://plivo.com/docs/<path>.md` (the same path) instead. Then `plivo ask "<question>"` (sees the account; small rate limit shared with `diagnose`; the docs win). Then Plivo support (<https://support.plivo.com>) with the call ID and UTC time.
+`plivo docs search <terms>` (words, not a quoted phrase: it ranks pages by how many words match, and a quoted phrase must match exactly as written), then `plivo docs show <path> -o table`. If `plivo docs` fails, do not run it again: read `https://plivo.com/docs/<path>.md` (the same path) instead. Then `plivo ask "<question>"` (sees the account; small rate limit shared with `diagnose`; the docs win). Then Plivo support (<https://support.plivo.com>) with the call ID and UTC time.
 
 Other skills: `plivo-voice-xml` for menus, call-flow XML and forwarded calls; `plivo-tts` for audio files and for the voice of an agent ("Reply voice" in `streaming.md`); `plivo-cli` for anything else in Plivo.
