@@ -5,6 +5,48 @@ All notable changes to the Plivo CLI are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] - 2026-12-17
+
+### Added
+
+- `plivo stt transcribe --file` turns a recording into text, billed per second
+  of audio, so it needs `--yes`. It takes WAV, MP3 or raw samples (with
+  `--encoding` and `--sample-rate`), up to 8 MiB. Set `--language`: without it
+  the audio is read as Hindi. `--language multi --languages hi,en` is for mixed
+  speech, `--keyterm` names words to expect, and `--utterances` adds the timed
+  pieces of speech to the JSON output. `plivo stt models` lists the models and
+  their languages.
+- `plivo voice calls make` takes the rest of the machine-detection settings:
+  `--machine-detection-url`, `-method`, `-time`, `-maximum-speech-length`,
+  `-initial-silence`, `-maximum-words`, `-initial-greeting`, `-silence` and
+  `-answer-time`. A number outside Plivo's range is refused before any request.
+- `plivo account applications update --fallback-answer-url` sets the backup
+  answer URL.
+- `--sign-form stream|legacy` on `plivo voice streams test`, `simulate` and
+  `readiness`, and `signed_form` in their JSON output.
+- `plivo sip connect plan --platform livekit` adds the caller ID and secure
+  trunking steps for each direction, and the India steps for a +91 number.
+- The `plivo-voice-agent` skill can build an agent on the `plivo-voice-agent`
+  Python package (`references/plivo-agent.md`), next to the echo test and your
+  own agent.
+
+### Changed
+
+- `plivo voice streams test`, `simulate` and `readiness` sign the WebSocket
+  upgrade over the stream URL as written, as Plivo does now. `--sign-form
+  legacy` signs the `http://` form used before 23 November 2026. A refused
+  upgrade is `AUTH_FORBIDDEN` (exit 2) and names the form it used.
+- `plivo docs search` returns pages that match any of your words, with the pages
+  that match the most words first. A page used to need every word.
+- The `plivo-voice-agent` skill never turns a signature check off, sends test
+  calls only to your own phone, asks before each billed call, and checks an
+  Indian number's current status before linking it or calling.
+
+### Fixed
+
+- Built with Go 1.26.12, which fixes four vulnerabilities in Go's `net/http`
+  (GO-2026-7037, GO-2026-7049, GO-2026-7051 and GO-2026-7052).
+
 ## [1.5.1] - 2026-12-10
 
 ### Added
