@@ -11,7 +11,6 @@ plivo auth whoami -o json        # exit 2 with AUTH_MISSING: the user logs in (b
 
 Windows: every command in this skill is bash. Use Git Bash; the venv's programs are in `.venv/Scripts/` (`python`), not `.venv/bin/`; install cloudflared with `winget install --id Cloudflare.cloudflared`. PowerShell and cmd are not covered: say so and ask the user to open Git Bash. WSL is Linux: follow the Linux commands there (`.venv/bin/`, the Linux cloudflared).
 
-
 Check: `whoami` shows the account the user expects. Read the first name, initial and masked `auth_id` for the card.
 
 ## Login

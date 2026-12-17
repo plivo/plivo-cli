@@ -121,7 +121,7 @@ The log has one `Call <id> connected` line when a call connects and `Call ended`
 
 1. `curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/health` prints 200.
 2. An unsigned request is refused: `curl -s -o /dev/null -w '%{http_code}\n' -X POST "<PUBLIC_URL>/answer"` prints 403. A 200 means the signature check is off: stop and say so; do not go on.
-3. A signed request passes: `plivo voice streams simulate --answer-url <PUBLIC_URL>/answer --answer-method POST --xml-only -o json` exits 0 with `result` `pass`. A profile from a browser login holds no key to sign with, so the request goes unsigned and the agent refuses it (the CLI prints `fail` on `answer_url`, with a hint that the request went unsigned): that is not a failure of the agent. Report it as not known, do not fix or retry it, and offer one real test call (step 7) as the proof. A 403 for a signed request: `PUBLIC_URL` is not the address Plivo called, or the profile's token is another account's (`debugging.md`, "Plivo agent").
+3. A signed request passes: `plivo voice streams simulate --answer-url <PUBLIC_URL>/answer --answer-method POST --xml-only -o json` exits 0 with `result` `pass`. A profile from a browser login holds no key to sign with, so the request goes unsigned and the agent refuses it (the CLI prints `fail` on `answer_url`, with a hint that the profile "holds no account key"): that is not a failure of the agent. Report it as not known, do not fix or retry it, and offer one real test call (step 7) as the proof. A 403 for a signed request: `PUBLIC_URL` is not the address Plivo called, or the profile's token is another account's (`debugging.md`, "Plivo agent").
 
 No audio probe here: it would run the user's AI services, and the test call does that anyway.
 
