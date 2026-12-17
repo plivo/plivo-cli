@@ -48,6 +48,8 @@ var outputTypes = map[string]reflect.Type{
 	"plivo numbers masking sessions get":          reflect.TypeFor[api.MaskingSessionResponse](),
 	"plivo numbers masking sessions list":         reflect.TypeFor[api.MaskingSessionList](),
 	"plivo sip calls get":                         reflect.TypeFor[api.SIPTrunkCall](),
+	"plivo stt models":                            reflect.TypeFor[api.STTModelList](),
+	"plivo stt transcribe":                        reflect.TypeFor[api.STTTranscript](),
 	"plivo tts pronunciation-dictionaries get":    reflect.TypeFor[api.TTSPronunciationDictionary](),
 	"plivo tts pronunciation-dictionaries list":   reflect.TypeFor[api.TTSPronunciationDictionaryList](),
 	"plivo tts usage":                             reflect.TypeFor[api.TTSUsage](),

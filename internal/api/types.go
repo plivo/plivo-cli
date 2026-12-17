@@ -1174,6 +1174,25 @@ type TTSUsage struct {
 	Routes map[string]TTSUsageRoute `json:"routes"`
 }
 
+// STTModel is one model in /Account/{id}/STT/Models/.
+type STTModel struct {
+	ModelID   string   `json:"model_id"`
+	Languages []string `json:"languages"`
+}
+
+type STTModelList struct {
+	RawBody
+	Objects []STTModel `json:"objects"`
+}
+
+// STTTranscript is the answer of POST /Account/{id}/STT/; the raw body holds the rest.
+type STTTranscript struct {
+	RawBody
+	Channels []struct {
+		Transcript string `json:"transcript"`
+	} `json:"channels"`
+}
+
 // Price is a rate as the API sends it: a string such as "0.08000", or "" when
 // it sends null.
 type Price string

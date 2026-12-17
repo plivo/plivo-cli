@@ -131,6 +131,8 @@ var qaSamples = map[string]string{
 	"verify sessions list":     "",
 	"verify sessions validate": "{uuid} --otp 123456",
 
+	"stt models": "",
+
 	"tts pronunciation-dictionaries create": "--name qa --kind ipa --rule a=b",
 	"tts pronunciation-dictionaries delete": "pd_qa",
 	"tts pronunciation-dictionaries get":    "pd_qa",
@@ -253,6 +255,7 @@ var qaLocalOnly = map[string]string{
 	"org use":                 "asks the auth server for the approved organizations and edits the local profiles",
 	"sip test":                "probes the given SIP host itself",
 	"skill install":           "writes skill files",
+	"stt transcribe":          "reads an audio file (covered by stt_test.go)",
 	"tts speak":               "writes the audio to a file (covered by tts_test.go)",
 	"skill list":              "reads skill files",
 	"skill update":            "writes skill files",
