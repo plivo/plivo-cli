@@ -103,7 +103,7 @@ A `<Stream>` or `<Speak>` after `<Dial>` in E1 or E2 runs when the person does n
 
 ## Check the XML before it is served
 
-Check the exact body the URL returns (`plivo voice streams readiness <+number> --xml-only -o json`, or `simulate --xml-only`). A pass proves the document only, not that Plivo can fetch it or that a call connects.
+Check the exact body the URL returns (`plivo voice streams readiness <+number> --xml-only -o json`, or `plivo voice streams simulate --answer-url <url> --answer-method <method> --xml-only -o json`). A pass proves the document only, not that Plivo can fetch it or that a call connects.
 
 **Will break.** Fix before any call:
 

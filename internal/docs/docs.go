@@ -24,6 +24,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -463,54 +465,56 @@ var mdEscape = regexp.MustCompile(`\\([[:punct:]])`)
 
 func unescape(s string) string { return mdEscape.ReplaceAllString(s, "$1") }
 
-// Search returns pages whose text contains every keyword, ranked by how often
-// the keywords appear. Case-insensitive, substring match, so partial words and
-// API field names both hit.
+// Search returns the pages that contain at least one keyword. Pages matching
+// more distinct keywords come first (a match in the title counts); ties go to
+// the page where the keywords appear more often, then to document order.
+// Case-insensitive, substring match, so partial words and API field names both
+// hit. The line and snippet come from the first keyword the page matched in its
+// body.
 func (f *Fetcher) Search(keywords []string, limit int, refresh bool) ([]Match, error) {
+	lower := make([]string, 0, len(keywords))
+	for _, k := range keywords {
+		if k = strings.ToLower(strings.TrimSpace(unescape(k))); k != "" && !slices.Contains(lower, k) {
+			lower = append(lower, k)
+		}
+	}
+	if len(lower) == 0 {
+		return nil, fmt.Errorf("pass at least one keyword")
+	}
 	pages, err := f.Pages(refresh)
 	if err != nil {
 		return nil, err
 	}
-	if len(keywords) == 0 {
-		return nil, fmt.Errorf("pass at least one keyword")
-	}
-	lower := make([]string, len(keywords))
-	for i, k := range keywords {
-		lower[i] = strings.ToLower(unescape(k))
-	}
 
 	type scored struct {
 		Match
-		score int
+		matched, score int
 	}
 	var hits []scored
 	for _, p := range pages {
 		hay := strings.ToLower(unescape(p.Title + "\n" + p.Body))
-		score := 0
-		ok := true
+		h := scored{Match: Match{Title: p.Title, Source: p.Source}}
 		for _, k := range lower {
 			n := strings.Count(hay, k)
 			if n == 0 {
-				ok = false
-				break
+				continue
 			}
-			score += n
+			h.matched++
+			h.score += n
+			if h.Line == 0 { // a title-only match has no body line; try the next word
+				h.Line, h.Snippet = firstHit(p.Body, k)
+			}
 		}
-		if !ok {
-			continue
-		}
-		line, snippet := firstHit(p.Body, lower[0])
-		hits = append(hits, scored{
-			Match: Match{Title: p.Title, Source: p.Source, Line: line, Snippet: snippet},
-			score: score,
-		})
-	}
-	// Highest score first; ties keep document order so results are stable.
-	for i := 1; i < len(hits); i++ {
-		for j := i; j > 0 && hits[j].score > hits[j-1].score; j-- {
-			hits[j], hits[j-1] = hits[j-1], hits[j]
+		if h.matched > 0 {
+			hits = append(hits, h)
 		}
 	}
+	sort.SliceStable(hits, func(i, j int) bool {
+		if hits[i].matched != hits[j].matched {
+			return hits[i].matched > hits[j].matched
+		}
+		return hits[i].score > hits[j].score
+	})
 	if limit > 0 && len(hits) > limit {
 		hits = hits[:limit]
 	}

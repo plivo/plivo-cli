@@ -42,9 +42,10 @@ var docsSearchCmd = &cobra.Command{
 
 This covers every page in the site's sitemap, including pages that "plivo docs
 list" does not show. The first search of the day reads all of them (up to 30
-seconds); later ones use the cache. A page matches only if it contains ALL the
-keywords, ranked by how often they appear. Matching is case-insensitive and
-substring-based, so partial words and API field names both work.`,
+seconds); later ones use the cache. Pages are ranked by how many of your words
+they match: pages matching more words come first, and ties go to the page where
+the words appear more often. Matching is case-insensitive and substring-based,
+so partial words and API field names both work.`,
 	Example: `  plivo docs search audio streaming
   plivo docs search bidirectional
   plivo docs search 10dlc brand registration -o json`,

@@ -24,6 +24,9 @@ var pageFixtures = map[string]string{
 	"voice/concepts/off-index":  pageNote + "# Not In The Index\n\nA page the index does not list.\n",
 	"voice/concepts/map-only":   pageNote + "# Only In The Sitemap\n\nThe sitemap lists this page and the index does not: sitemaptoken.\n",
 	"voice/concepts/with-title": pageNote + "Text with no heading.\n",
+	"sip/all":                   pageNote + "# Everything\n\nsip refer transfer\n",
+	"sip/title":                 pageNote + "# Transfer Pages\n\nUse refer here.\n",
+	"sip/one":                   pageNote + "# Plain\n\nrefer refer refer refer\n",
 }
 
 // Four entries with their own URL and one that repeats a URL.
@@ -335,9 +338,9 @@ func TestParsePages_commentInCodeBlockIsBody(t *testing.T) {
 	}
 }
 
-// A page matches only when it contains every keyword, which is what stops a
-// two-word query returning everything that mentions either word.
-func TestSearch_requiresAllKeywords(t *testing.T) {
+// A page with every word comes before one with fewer, and the page that lacks
+// a word is still returned.
+func TestSearch_pageMissingAWordStillFollows(t *testing.T) {
 	f := newTestFetcher(t, nil)
 
 	got, err := f.Search([]string{"websocket"}, 10, false)
@@ -352,8 +355,25 @@ func TestSearch_requiresAllKeywords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0].Title != "Audio Streams" {
-		t.Fatalf("expected only Audio Streams, got %+v", got)
+	if len(got) != 2 || got[0].Title != "Audio Streams" || got[1].Title != "Messaging Overview" {
+		t.Fatalf("expected Audio Streams then Messaging Overview, got %+v", got)
+	}
+}
+
+// Words matched outrank occurrences: "plain" holds one word four times, "title"
+// holds two words (one only in its title), and neither holds "sip". The snippet
+// comes from a word the page has.
+func TestSearch_ranksByWordsMatchedBeforeCount(t *testing.T) {
+	idx := "- [Plain](https://plivo.com/docs/sip/one): a\n- [Title](https://plivo.com/docs/sip/title): b\n- [All](https://plivo.com/docs/sip/all): c\n"
+	got, err := newSite(t, nil, idx, nil).Search([]string{"sip", "refer", "transfer"}, 10, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 || got[0].Title != "Everything" || got[1].Title != "Transfer Pages" || got[2].Title != "Plain" {
+		t.Fatalf("wrong order: %+v", got)
+	}
+	if got[1].Snippet != "Use refer here." {
+		t.Errorf("snippet = %q, want the refer line", got[1].Snippet)
 	}
 }
 
@@ -387,9 +407,23 @@ func TestSearch_limitCaps(t *testing.T) {
 	}
 }
 
+// No keywords, or only blank ones (an empty shell variable), is an error before
+// any page is read: an empty needle would match every page.
 func TestSearch_noKeywordsIsAnError(t *testing.T) {
-	if _, err := newTestFetcher(t, nil).Search(nil, 10, false); err == nil {
-		t.Error("expected an error with no keywords")
+	for _, kw := range [][]string{nil, {""}, {"  ", ""}} {
+		var hits int32
+		if _, err := newTestFetcher(t, &hits).Search(kw, 10, false); err == nil {
+			t.Errorf("%q: expected an error with no keywords", kw)
+		} else if got := atomic.LoadInt32(&hits); got != 0 {
+			t.Errorf("%q: made %d requests, want none", kw, got)
+		}
+	}
+}
+
+func TestSearch_blankKeywordIsIgnored(t *testing.T) {
+	got, err := newTestFetcher(t, nil).Search([]string{"", "bidirectional"}, 10, false)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("a blank word next to a real one must not widen the match: %v, %+v", err, got)
 	}
 }
 

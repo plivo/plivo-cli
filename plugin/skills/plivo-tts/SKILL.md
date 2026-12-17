@@ -243,7 +243,7 @@ First the user adds `PLIVO_AUTH_ID`, `PLIVO_AUTH_TOKEN` and `PLIVO_VOICE_ID` (th
 
 Pipecat has a Plivo TTS service (contributed by Plivo to Pipecat's repository) from 1.18.0. LiveKit Agents has no Plivo plugin, so for LiveKit the user writes a small one over this socket, modelled on LiveKit's Cartesia plugin, and tells the user it is their own code, not an official Plivo package. Read the installed version first (`uv pip show pipecat-ai` or `livekit-agents`) and follow its names where they differ, and say so.
 
-- **Pipecat** (Python 3.11 or later): start from the Plivo example `pipecat-examples/plivo-chatbot/inbound` (see `plivo skill install voice-agent`, "No agent yet" in its streaming reference), run `uv add "pipecat-ai[plivo]>=1.18.0"` (the example pins an older floor, and an old lock file can keep an older version), and replace only the `tts = ...` block of `bot.py`:
+- **Pipecat** (Python 3.11 or later): start from the Plivo example `pipecat-examples/plivo-chatbot/inbound` (or let `plivo skill install voice-agent` build a Plivo agent, which speaks with Koyal already and needs none of this), run `uv add "pipecat-ai[plivo]>=1.18.0"` (the example pins an older floor, and an old lock file can keep an older version), and replace only the `tts = ...` block of `bot.py`:
 
   ```python
   from pipecat.services.plivo.tts import PlivoTTSService

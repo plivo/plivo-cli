@@ -140,8 +140,7 @@ func runSTTTranscribe(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// sttReadAudio reads --file and names its content type: audio/wav, audio/mpeg,
-// or application/octet-stream for raw samples.
+// sttReadAudio reads --file and names its type: WAV, MP3, or octet-stream for raw samples.
 func sttReadAudio() (api.BinaryBody, error) {
 	var audio api.BinaryBody
 	in := os.Stdin
@@ -175,7 +174,6 @@ func sttReadAudio() (api.BinaryBody, error) {
 	return audio, nil
 }
 
-// sttQuery checks the transcribe flags and builds a query of the ones given.
 func sttQuery(cmd *cobra.Command, contentType string) (url.Values, error) {
 	if sttLanguages != "" && !strings.EqualFold(sttLanguage, "multi") {
 		return nil, clierr.BadFlag("languages", "needs --language multi")

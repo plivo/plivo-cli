@@ -53,6 +53,11 @@ For a forwarded call Plivo adds ForwardedFrom, ForwardedCause and
 ForwardedReason, exactly as the carrier sent them: --forwarded-from,
 --forwarded-cause and --forwarded-reason send them as given.
 
+The WebSocket upgrade is signed as Plivo signs a <Stream>: over the URL as
+written in the XML. --sign-form legacy signs the http:// form Plivo used
+before 23 Nov 2026 instead, to test an agent that still checks it; one
+attempt is made, in the form you chose.
+
 --xml-only stops after the XML and opens no WebSocket. Only the answer
 document is read: no <Redirect> or action URL is followed. A Plivo-hosted
 answer URL (a console flow or an agent) is refused with nothing sent: a
@@ -90,6 +95,7 @@ func init() {
 type simulateFlags struct {
 	xmlOnly, expectAudio, insecure bool
 	duration                       int
+	signForm                       string
 }
 
 func (f *simulateFlags) register(fs *pflag.FlagSet) {
@@ -97,6 +103,7 @@ func (f *simulateFlags) register(fs *pflag.FlagSet) {
 	fs.IntVar(&f.duration, "duration", 3, "seconds of synthetic audio to stream (max 30)")
 	fs.BoolVar(&f.expectAudio, "expect-audio", false, "fail unless playAudio comes back; the audio is a tone, so only an echo-style agent or one that speaks first answers")
 	fs.BoolVar(&f.insecure, "insecure", false, "skip TLS verification (self-signed dev certs only)")
+	fs.StringVar(&f.signForm, "sign-form", signFormStream, signFormHelp)
 }
 
 // simulateOpts is one simulated call.
@@ -114,7 +121,7 @@ func (f simulateFlags) validate() error {
 	if f.xmlOnly && f.expectAudio {
 		return clierr.BadFlag("expect-audio", "needs the WebSocket, which --xml-only skips")
 	}
-	return nil
+	return checkSignForm(f.signForm)
 }
 
 // isHTTPURL reports whether raw is an absolute http:// or https:// URL, the
@@ -164,6 +171,7 @@ func runVoiceStreamsSimulate(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
+	signer.form = simFlags.signForm
 	o := simulateOpts{simulateFlags: simFlags, answerURL: simAnswerURL, method: simAnswerMethod,
 		params: callParams(strings.TrimSpace(simFrom), strings.TrimSpace(simTo), simDirection)}
 	// Untrimmed: Plivo passes on the carrier's values unchanged.
@@ -600,6 +608,9 @@ func (s *simulation) stream(ctx context.Context, st streamVerb, codec string, ra
 	if res.FirstResponseMs != nil {
 		detail += fmt.Sprintf("; first playAudio after %d ms", *res.FirstResponseMs)
 	}
+	if res.SignedForm != "" {
+		detail += "; upgrade signed in the " + res.SignedForm + " form"
+	}
 	if o.expectAudio && res.PlayAudioFrames == 0 {
 		s.fail("websocket", streamCheckFailed("no playAudio came back from "+st.url,
 			"The audio is a 1 kHz tone, not speech: only an echo-style voice agent, or one that speaks first, answers it."))
@@ -634,8 +645,17 @@ func printSimulatePlan(o simulateOpts, signer streamSigner) {
 	fmt.Fprintf(os.Stderr, "  fields: %s\n", strings.Join(fields, " "))
 	fmt.Fprintln(os.Stderr, "  then: check the reply (2xx within 15s), its content type and its XML")
 	if !o.xmlOnly {
-		fmt.Fprintf(os.Stderr, "  then: open the <Stream> WebSocket and stream %ds of a tone in its contentType\n", o.duration)
+		fmt.Fprintf(os.Stderr, "  then: open the <Stream> WebSocket and stream %ds of a tone in its contentType%s\n", o.duration, upgradeSigning(signer))
 	}
+}
+
+// upgradeSigning says in which form the WebSocket upgrade is signed, for the
+// plan; empty when it goes unsigned.
+func upgradeSigning(signer streamSigner) string {
+	if form := signer.signedForm(); form != "" {
+		return " (upgrade signed in the " + form + " form)"
+	}
+	return ""
 }
 
 // withContext puts a run's findings in its error's context, where -o json

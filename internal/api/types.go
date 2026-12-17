@@ -1185,8 +1185,7 @@ type STTModelList struct {
 	Objects []STTModel `json:"objects"`
 }
 
-// STTTranscript is the answer of POST /Account/{id}/STT/. The raw body
-// holds the rest: duration, language, words, utterances.
+// STTTranscript is the answer of POST /Account/{id}/STT/; the raw body holds the rest.
 type STTTranscript struct {
 	RawBody
 	Channels []struct {

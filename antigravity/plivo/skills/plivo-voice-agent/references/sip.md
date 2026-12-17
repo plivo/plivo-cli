@@ -21,7 +21,7 @@ Ask unless the message or the pre-check (a LiveKit project, a Vapi or Retell con
 |---|---|---|
 | Platform | Which platform runs your voice agent? | LiveKit · ElevenLabs · Vapi · Retell |
 
-"Other" covers xAI, another platform and the user's own SIP server. A platform named in the message also answers Build (SKILL.md): no Build question. Put it on the card (Build). Then the stops below. Then, if not known, the Calls question (SKILL.md): the trunks depend on it, so ask it before section 1, not at the test call. Then section 1.
+"Other" covers xAI, another platform and the user's own SIP server. A platform named in the message only sets the recommended Build option: still ask Build (SKILL.md), unless a trunk already carries the number (Readiness). Put the platform on the card (Build). Then the stops below. Then, if not known, the Calls question (SKILL.md): the trunks depend on it, so ask it before section 1, not at the test call. Then section 1.
 
 ## Stops before you build
 
@@ -43,7 +43,7 @@ Skip for outgoing only. Take the address from the platform matrix below:
 |---|---|---|
 | India deployment | ElevenLabs needs its India deployment for Indian numbers. Do you have one? | Yes, we have it · No, or not sure: "Ask ElevenLabs before going on." |
 
-- **LiveKit:** ask in plain text "Open your LiveKit project's settings and copy its SIP URI (it ends in `.sip.livekit.cloud`). Paste just that address here." Strip any `sip:` prefix. For India, the project must use region pinning: use the endpoint LiveKit shows for it.
+- **LiveKit:** ask in plain text "Open your LiveKit project's settings and copy its SIP URI (it ends in `.sip.livekit.cloud`). Paste just that address here." Strip any `sip:` prefix. India is a step of its own: pin the project to LiveKit's India region and use `<project>.india.sip.livekit.cloud` (the project's subdomain, then `.india.sip.livekit.cloud`) as the address, not the global one; calls on the global host fail to connect.
 - **Other or your own SIP server:** ask in plain text for the host, port and transport the platform documents. Never compose a hostname or guess a transport. Plivo publishes no guide for it: say so.
 
 Then, for LiveKit, ElevenLabs, Retell and a self-hosted server that supports TLS (not Vapi or xAI):
@@ -75,6 +75,8 @@ plivo sip connect plan --number +<number> --platform <livekit|elevenlabs|retell|
 
 It takes `--number`, `--platform`, `--direction inbound|outbound|both` (default `both`) and `--uri <host>`. It changes nothing. LiveKit: pass the SIP URI the user gave in section 1 as `--uri <host>` (no `sip:`); without it the plan's `sip uris create` carries a placeholder host, `--uri <project>.sip.livekit.cloud` (India: `<project>.india.sip.livekit.cloud`). A failure in `checks[]` stops the plan (`error.context.checks`): fix it, run again. `requests[]` lists, in order, the origination URI, the credential or IP list, the incoming and outgoing trunks and the `numbers update`, each ending in `--dry-run`; `next_actions[]` lists the platform-side steps. Pass `--direction` to keep only what the call directions need: `inbound` drops the outgoing trunk and its credential (use `both` for Retell); `outbound` drops the URI, the incoming trunk and the `numbers update`. For xAI or another platform, build it by hand from the matrix and "Objects and commands".
 
+Reuse before creating: a trunk made in the console that the pre-check found (`plivo sip trunks list --all -o json`) for this platform and direction, and that passes the Readiness checks below (steps 3 to 6), is reused, not created a second time. Record it under Built as "reused, not built" (nothing here undoes it). One that fails a Readiness check is a finding: say what failed and offer the create below.
+
 Say in plain words what you will create, by name ("An address that sends calls to ElevenLabs, a login ElevenLabs uses to call out, and two trunks, one per direction."), then ask:
 
 | Header | Question | Options |
@@ -83,7 +85,7 @@ Say in plain words what you will create, by name ("An address that sends calls t
 
 ## 3. Create the trunks
 
-Name everything `<platform>-in` and `<platform>-out` (add `-2`, `-3` if taken: `plivo sip trunks list --all -o json`). For each command: run the `--dry-run` preview, check it, run it again with `--yes` in place of `--dry-run`, read the object back with its `get`, note the ID as printed. The Create yes covers each preview that matches the plan; one that differs needs a new yes.
+Name everything `<platform>-in` and `<platform>-out` (add `-2`, `-3` if taken). For each command: run the `--dry-run` preview, check it, run it again with `--yes` in place of `--dry-run`, read the object back with its `get`, note the ID as printed. The Create yes covers each preview that matches the plan; one that differs needs a new yes.
 
 **Incoming:**
 
@@ -133,12 +135,29 @@ Plivo cannot see the platform: the user does this, before routing. Give exactly 
 - Incoming: the number in full (`+<country code><number>`), imported on the platform and tied to the agent (LiveKit: an inbound trunk listing the number **and** a dispatch rule).
 - Outgoing: the `trunk_domain` (no `sip:`, no spaces), the username (not the credential's name), and "the password: open .env and copy the value after SIP_PASSWORD=". Vapi: nothing secret; register the number as a bring-your-own SIP trunk number.
 - Encryption, if chosen: TLS on the platform side too.
+- LiveKit, in its trunk settings: the outbound trunk's `address` is the `trunk_domain` and its `numbers` hold the Plivo number the agent calls from (the caller ID: the outbound trunk needs one). India: `"destination_country": "in"` on the outbound trunk. Encryption: `"media_encryption": "SIP_MEDIA_ENCRYPT_ALLOW"` on both trunks and `"transport": "SIP_TRANSPORT_TLS"` on the outbound trunk (the inbound URI already ends `;transport=tls`).
 
 | Header | Question | Options |
 |---|---|---|
 | Platform setup | Have you finished the setup in <platform>? | Done · I need help: "Walk me through it." |
 
-On "I need help", open the guide (`plivo docs show voice-agents/sip-trunking/integration-guides/<slug> -o table`) and walk its platform-side section one screen at a time.
+LiveKit Cloud only: ask whether the user works with LiveKit's `lk` command-line tool, so the platform side can be commands instead of dashboard clicks:
+
+| Header | Question | Options |
+|---|---|---|
+| LiveKit CLI | Do you use LiveKit Cloud with its `lk` command-line tool? I can give you the commands to run instead of dashboard steps. | Yes, I use lk · No, I use the dashboard |
+
+Yes: give these, with the values from the Plivo steps, and let the user run them (they act on the user's LiveKit project, which Plivo cannot see). Never print the password or put it on a command line: it comes from `.env`, goes into a file only for the one command (the shell's own `printf`, so no process lists it), and that file is deleted after. Add `"destination_country": "in"` to the outbound file for an Indian number, and the encryption fields above when chosen.
+
+```bash
+lk sip inbound create inbound-trunk.json     # {"trunk":{"name":"plivo-in","numbers":["+<number>"]}}
+lk sip dispatch create dispatch-rule.json    # {"dispatch_rule":{"name":"plivo-calls","rule":{"dispatch_rule_individual":{"room_prefix":"call-"}}}}
+( set -a; . ./.env; set +a; printf '{"trunk":{"name":"plivo-out","address":"<trunk_domain>","numbers":["+<number>"],"auth_username":"<username>","auth_password":"%s"}}' "$SIP_PASSWORD" > outbound-trunk.json && lk sip outbound create outbound-trunk.json; rm -f outbound-trunk.json )
+```
+
+No, or no `lk`: the dashboard steps above.
+
+On "I need help", open the guide (`plivo docs show sip-trunking/integration-guides/<slug> -o table`) and walk its platform-side section one screen at a time.
 
 ## 5. Route the number (incoming only)
 
@@ -170,11 +189,13 @@ Records can take a minute: retry before calling it missing. Pass for each direct
 
 The report (SKILL.md) adds: "Incoming: trunk <name>, to <host>", "Outgoing: trunk <name>, address <trunk_domain>, login <username>", and "Your SIP password is in .env. Keep it out of git; change it with `plivo sip credentials update` if it leaks."
 
+Docs: the platform's guide, `plivo docs show sip-trunking/integration-guides/<slug>` (slugs in the platform matrix), and `plivo docs show voice-agents/sip-trunking/getting-started/your-first-agent-call`.
+
 ## Readiness (read-only)
 
 For "it already works", before the first test call, and before go-live. No Readiness question (no audio). Stop at the first blocking answer. Steps 3 to 5 are for incoming; step 6 for outgoing (and for Retell even when incoming only).
 
-1. `plivo auth whoami -o json`: the account meant, `cash_credits` above 0 (4030 carries no direction, so zero is a risk to incoming too).
+1. `plivo auth whoami -o json`: the account meant, `cash_credits` above 0 (4030 carries no direction, so zero is a risk to incoming too). At 0 or less: `billing_mode` in `plivo account get -o json`; `prepaid` blocks, anything else is not known (`setup.md`, "Credit").
 2. `plivo numbers get <number> -o json` (the incoming number, or the outgoing caller ID): on this account, `voice_enabled` true. India: `india.md`.
 3. Incoming: read `application`. `Trunk/<id>`: `plivo sip trunks get <id> -o json` shows `trunk_direction` `inbound`, `trunk_status` `enabled`, `primary_uri_uuid` set (without it: 4310). `Application/<id>`: an XML app, not a trunk; stop. Any other shape: report it, do not guess.
 4. Incoming: `plivo sip uris get <primary_uri_uuid> -o json` passes "URI checks" and matches the matrix; `authentication_needed` only when the platform challenges Plivo.
@@ -203,11 +224,11 @@ Incoming TLS is the URI's `;transport=tls`, not `--secure`. If the platform chal
 
 ### Platform matrix
 
-Guides: `plivo docs show voice-agents/sip-trunking/integration-guides/<slug>`, `<slug>` = `livekit`, `elevenlabs`, `retell`, `vapi`, `xai-voice-agents` or `other-platforms`.
+Guides: `plivo docs show sip-trunking/integration-guides/<slug>`, `<slug>` = `livekit`, `elevenlabs`, `retell`, `vapi`, `xai-voice-agents` or `other-platforms`.
 
 | Platform | Incoming URI | Outgoing auth | `secure` | Platform side (Plivo cannot see it) | India |
 |---|---|---|---|---|---|
-| LiveKit Cloud | `<project SIP host>;transport=tcp`; `tls` for secure | credential | recommended; LiveKit secure trunking too | inbound trunk listing `+<number>` **and** a dispatch rule; outbound trunk with `trunk_domain`, username, password | region pinning, then the endpoint LiveKit shows |
+| LiveKit Cloud | `<project SIP host>;transport=tcp`; `tls` for secure | credential | recommended; LiveKit secure trunking too: media encryption on both trunks, TLS on the outbound one | inbound trunk listing `+<number>` **and** a dispatch rule; outbound trunk with `trunk_domain`, the caller ID, username, password | pin the project to India; inbound host `<project>.india.sip.livekit.cloud`; outbound trunk `destination_country: "in"` |
 | ElevenLabs | `sip.rtc.elevenlabs.io:5060;transport=tcp` or `:5061;transport=tls` (only these two) | credential | recommended; TLS in ElevenLabs' outbound settings | number imported on a SIP trunk with an agent; outbound settings with `trunk_domain` and credential | India deployment, then `sip.rtc.in.residency.elevenlabs.io:5060;transport=tcp` |
 | Retell | `sip.retellai.com;transport=tcp` (or `tls`) | credential, **required even incoming only** | off by default; if on, Retell Outbound Transport = TLS | import the number with `trunk_domain` (no `sip:`), username, password, transport; bind incoming and outgoing agents. Imports cannot be edited: delete and re-import | not in Plivo's docs; confirm with Retell |
 | Vapi | `sip.vapi.ai;transport=udp` | IP list with the two `/32` addresses in Plivo's Vapi guide | no | register the number (BYO SIP trunk), assign an assistant | **not supported** |

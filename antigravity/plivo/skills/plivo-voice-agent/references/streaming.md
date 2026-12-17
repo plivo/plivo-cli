@@ -4,15 +4,11 @@ Read this on the Audio Streaming path, after the Build and Agent answers in SKIL
 
 Every streamed voice agent needs two addresses: an answer URL that returns the call's XML, and a WebSocket URL that the XML's `<Stream>` points at. Before you leave "The agent", note the answer path and method and the WebSocket URL: every later step uses them.
 
-The Agent answer (SKILL.md) picks the section: **My own agent** (or "No agent yet"). "Echo test" is `echo-test.md`, which comes back here for the link, app and test call. A failed call is Debug in SKILL.md.
-
-## No agent yet
-
-Say: "This skill connects an agent you have. To start one, use Pipecat's Plivo example: `git clone --depth 1 https://github.com/pipecat-ai/pipecat-examples.git`, then `pipecat-examples/plivo-chatbot/inbound` (its README lists the keys). Run it, then come back with its answer URL." Then continue with "My own agent" when they return. Do not set their agent up for them. Offer the echo test (`echo-test.md`) in the meantime: it checks the number and the line before the agent exists.
+The Agent answer (SKILL.md) picks the section: **My own agent** below. "Echo test" is `echo-test.md` and "Plivo agent" is `plivo-agent.md`; both come back here for the link, app and test call. A failed call is Debug in SKILL.md.
 
 ## My own agent
 
-Build nothing: check what exists and reuse it. Say "I'm waiting for your agent's answer URL." and ask:
+Testing only: build nothing, check what exists and reuse it. A user with no agent yet is offered the Plivo agent (`plivo-agent.md`) or the echo test (`echo-test.md`). Say "I'm waiting for your agent's answer URL." and ask:
 
 | Header | Question | Options |
 |---|---|---|
@@ -25,9 +21,21 @@ Build nothing: check what exists and reuse it. Say "I'm waiting for your agent's
 
 ### Check it
 
-1. `plivo voice streams simulate --answer-url <answer URL> --answer-method <method> --xml-only -o json` requests it as Plivo does (signed, or unsigned with a warning on a browser login), checks the reply, the `<Response>` root and the `<Stream>` rules. Check: exit 0 and `result` `pass`; a failed check exits 1 with `checks[]` in `error.context`. An agent that checks signatures refuses an unsigned request: not a failure; say so. Method: POST unless the user says the route takes GET only; use the same method in every later command.
+Five checks, each with what a pass does not prove. Say that with each result:
+
+| Check | Done by | A pass does not prove |
+|---|---|---|
+| Reachable | step 1: a 2xx within Plivo's 15 seconds | that Plivo can reach it from the internet: this machine and a tunnel both pass |
+| Stream XML | steps 1 and 2: `<Response>` root, a `<Stream>` Plivo accepts | that a call connects: it reads the document only |
+| WebSocket | step 3: the upgrade is accepted and the stop frame is answered | that the agent holds up on a long call |
+| Signature | steps 1 and 3 with a profile that holds a key: the signed request is accepted | that every account's or subaccount's calls pass; a browser-login profile signs nothing, so it is not known |
+| Audio both ways | step 3: `play_audio_frames` above 0 | that a caller hears intelligible speech |
+
+The signature is checked over the `<Stream>` URL as written, as Plivo has signed since 23 Nov 2026. An agent that still checks the older `http://` form refuses the test with `AUTH_FORBIDDEN`: tell the user to update the agent, and `--sign-form legacy` tests the old form once. One probe per run: never repeat it in the other form without a new yes, since each can bill the agent's AI services. Never turn the agent's check off to get a pass.
+
+1. `plivo voice streams simulate --answer-url <answer URL> --answer-method <method> --xml-only -o json` requests it as Plivo does (signed, or unsigned with a warning on a browser login), checks the reply, the `<Response>` root and the `<Stream>` rules. Check: exit 0 and `result` `pass`; a failed check exits 1 with `checks[]` in `error.context`. An agent that checks signatures refuses an unsigned request: not a failure. On a browser login the CLI prints that refusal as `fail` on `answer_url` (a 401 or 403 whose hint says the profile "holds no account key"): report it as not known, never fix or retry it, and offer one real test call as the proof (the Call or Call in question, with its yes). A hint that says no profile is logged in is another case: the user runs `plivo login`, then you try again. Method: POST unless the user says the route takes GET only; use the same method in every later command.
 2. Compare the XML with `stream-xml.md`: `bidirectional="true"` (the agent talks back), `keepCallAlive="true"`, a `contentType` the agent takes, a `wss://` URL Plivo can reach (not `127.0.0.1`), a `statusCallbackUrl` when the server has one. The URL must work without Basic or bearer credentials and answer well inside Plivo's 15-second limit.
-3. One audio probe, after the Readiness question (SKILL.md): `plivo voice streams test --to <wss URL> --bidirectional --duration 5 -o json`. Check: `frames_read_back` above 0. It proves only that the endpoint accepts a connection and replies. A logged-in test signs the upgrade as Plivo does (`signed` in the result); an agent that checks another account's token refuses it with `AUTH_FORBIDDEN` (pass `--profile` for that account); a browser login holds no key, so a refusal there is not known. `--expect-audio` exits 1 when no `playAudio` comes back. Agents that take both codecs: run `--codec mulaw` and `--codec l16 --rate 16000` separately. After it, readiness runs `--xml-only` unless the WebSocket URL changes.
+3. One audio probe, after the Readiness question (SKILL.md): `plivo voice streams test --to <wss URL> --bidirectional --duration 5 -o json`. Check: `play_audio_frames` above 0 (`frames_read_back` counts every message, not only audio). It proves only that the endpoint accepts a connection and sends audio back. A logged-in test signs the upgrade as Plivo does (`signed` in the result); an agent that checks another account's token refuses it with `AUTH_FORBIDDEN` (pass `--profile` for that account); a browser login holds no key, so a refusal there is not known. `--expect-audio` exits 1 when no `playAudio` comes back. Use the codec the XML's `contentType` names, in one probe: `audio/x-mulaw;rate=8000` is `--codec mulaw`, `audio/x-l16;rate=<n>` is `--codec l16 --rate <n>`. Never probe the other codec as well: a call uses only the codec the XML names. A codec the CLI cannot send (`audio/x-l16;rate=24000`) is not known. After it, readiness runs `--xml-only` unless the WebSocket URL changes.
 
 ### Feedback
 
@@ -44,7 +52,7 @@ A short list: each check that passed; each warning with its fix (from `stream-xm
 
 ## Reply voice
 
-Ask only when the user asks about the agent's voice (text-to-speech, "Plivo TTS"), or builds a new agent from Pipecat's example. Never for an agent that already speaks: its voice stays (SKILL.md, rules).
+Ask only when the user asks about their own agent's voice (text-to-speech, "Plivo TTS", "Koyal") or says yes to the one line in "Finish". Never for an agent that already speaks: its voice stays (SKILL.md, rules). The Plivo agent (`plivo-agent.md`) already speaks with Koyal.
 
 | Header | Question | Options |
 |---|---|---|
@@ -70,9 +78,9 @@ Skip this for an agent on a public `https` host. On this computer: Plivo cannot 
 
 | Header | Question | Options |
 |---|---|---|
-| Install | Install Cloudflare's tunnel tool (cloudflared) with Homebrew? About 25 MB. | Install · I'll do it |
+| Install | Install Cloudflare's tunnel tool (cloudflared) with Homebrew (Windows: winget)? About 25 MB. | Install · I'll do it |
 
-Cloudflare or ngrok, in the background, on the agent's port (7860 for Pipecat's Plivo example, 8765 for the echo test):
+Cloudflare or ngrok, in the background, on the agent's port (7860 for Pipecat's Plivo example, 8000 for the Plivo agent, 8765 for the echo test):
 
 ```bash
 cloudflared tunnel --config /dev/null --url http://127.0.0.1:<port> > cloudflared.log 2>&1
@@ -87,7 +95,7 @@ curl -s http://127.0.0.1:4040/api/tunnels           # tunnels[].public_url
 - Each restart gives a new URL: update the app's answer URL after each one (below).
 - One tunnel serves one port: a WebSocket on another port needs its own.
 
-Check through the link: `curl -s -X <method> https://<tunnel><answer path>` returns XML whose `<Stream>` is a `wss://` URL Plivo can reach, and `plivo voice streams simulate --answer-url https://<tunnel><answer path> --answer-method <method> -o json` passes. An agent whose `/ws` checks no Plivo signature can be driven by anyone with the link: keep it up only while testing.
+Check through the link: `curl -s -X <method> https://<tunnel><answer path>` returns XML whose `<Stream>` is a `wss://` URL Plivo can reach, and `plivo voice streams simulate --answer-url https://<tunnel><answer path> --answer-method <method> --xml-only -o json` passes. An agent that checks Plivo's signature (the Plivo agent) answers a bare `curl` with 403: that is expected, and the signed `simulate` is the check. An agent whose `/ws` checks no Plivo signature can be driven by anyone with the link: keep it up only while testing.
 
 **Plivo CLI (`plivo voice streams forward`).** Offer it only when both hold: `plivo auth list` shows `credential` `key` for this profile (a 30-day sign-in is refused with `RAW_KEY_REQUIRED` before anything is sent), and a dedicated test app already exists (it changes an app; it does not create one). It is the easy way back in later sessions, because it re-points the app on every run.
 
@@ -100,11 +108,11 @@ plivo voice streams forward --number <+number> --app <app_id> --to ws://127.0.0.
 - Every number on that app follows it while it runs: use a dedicated test app.
 - Stop it with Ctrl+C, SIGINT or SIGTERM. SIGKILL skips the restore (the next run on that app restores it). If the link drops, it restores and exits 3.
 - In JSON mode it prints nothing until it exits: use `-o table` to see the link.
-- Never add `--insecure-skip-signature` unless the user says so: anyone with the link could drive the agent.
+- Never add `--insecure-skip-signature`, even if the user asks: anyone with the link could drive the agent. Fix the cause instead (the token, the link or the signing form).
 
 ## The app
 
-Incoming or both only. Outgoing only builds no app: `calls make` takes the answer URL directly ("Test call"). Name it `audio-stream-<bot>-<n>`: `<bot>` is `echo` for the echo test, else `custom`, `<n>` one more than the highest in use. List the ones in use (the API matches `app_name` by prefix):
+Incoming or both only. Outgoing only builds no app: `calls make` takes the answer URL directly ("Test call"). Name it `audio-stream-<bot>-<n>`: `<bot>` is `echo` for the echo test, `plivo` for the Plivo agent, else `custom`, `<n>` one more than the highest in use. List the ones in use (the API matches `app_name` by prefix):
 
 ```bash
 plivo api GET /Application/ --query app_name=audio-stream-<bot>- --query limit=20 -o json   # while meta.next is set, add --query offset=20, 40, ...
@@ -143,7 +151,7 @@ On an Indian number, `numbers update` refuses the link (`--dry-run` included) wh
 
 ## Readiness
 
-Read-only. Run it before the first test call (stage 5), for "it already works", and before go-live. Levels, in order. Own agent: before the full run ask the Readiness question (SKILL.md), unless that yes was already given for a `streams test` this setup (then use `--xml-only`; the audio is proven). The echo test has no AI services: skip the question.
+Read-only. Run it before the first test call (stage 5), for "it already works", and before go-live. Levels, in order. Own agent: before the full run ask the Readiness question (SKILL.md), unless that yes was already given for a `streams test` this setup (then use `--xml-only`; the audio is proven). The echo test has no AI services: skip the question. The Plivo agent runs `--xml-only` only (`plivo-agent.md`): its audio is proven by the test call.
 
 | Level | Adds | Cost |
 |---|---|---|
@@ -155,7 +163,7 @@ Read-only. Run it before the first test call (stage 5), for "it already works", 
 - **Outgoing only:** the number has no app to check, so check the agent's address instead: `plivo voice streams readiness --from <+caller ID> --to <+phone> --answer-url "<agent answer URL>" --answer-method <method> -o json` (pass `--answer-method`: it defaults to GET). It checks the caller ID is on this account, that an Indian caller ID has accepted KYC and calls only Indian numbers, and the credit; then it requests that address.
 - **Both:** the incoming form before the incoming test; the outgoing form before the outgoing test, once the phone is known.
 
-Fix every `fail` first. `unknown` means a check could not be made or the call was not simulated: not passed. Geo permissions and the concurrent call limit have no API: `info` lines say where in the console to look. A tunnel host is a warning while testing, a blocker for go-live. A Plivo-hosted answer URL (a console flow or an agent) is not simulated.
+Fix every `fail` first, except an `answer_url` 401 or 403 whose hint says the profile "holds no account key" (a browser login): that is not known, not a failure, and one real test call is the proof. `unknown` means a check could not be made or the call was not simulated: not passed. Geo permissions and the concurrent call limit have no API: `info` lines say where in the console to look. A tunnel host is a warning while testing, a blocker for go-live. A Plivo-hosted answer URL (a console flow or an agent) is not simulated.
 
 ## Test call
 
@@ -180,10 +188,12 @@ Pass when: the Result answer is "Yes, it worked", `call_duration` is 10 seconds 
 - For a reused app: its previous answer URL, so the user can put it back.
 - "Anyone with the temporary link can reach your voice agent. Keep it running only while you test."
 - Going live without this computer: `go-live.md`.
+- After a passing test call on the user's own agent, say once, as an optional next step: "Your agent can also speak with Plivo's own voice, Koyal. Say so and I'll show you how." ("Reply voice" above). Never again in this setup, and never when the user already chose a voice. The agent's voice is never switched unasked.
+- Docs: `plivo docs show voice-agents/audio-streaming/integration-guides/pipecat/overview` (the Pipecat quickstart), `plivo docs show voice-agents/audio-streaming/xml/stream` (the `<Stream>` element).
 
 ## Transfer to a human
 
-For a streamed call whose answer URL the user's server controls. A platform on a SIP trunk transfers with SIP REFER instead (`sip.md`). Docs: `plivo docs show voice/use-cases/transfer-to-human-agent` (and its `did-forward`, `sip-auth-forward`, `multiparty-call` and `troubleshooting` pages).
+For a streamed call whose answer URL the user's server controls. A platform on a SIP trunk transfers with SIP REFER instead (`sip.md`). Docs: `plivo docs show voice/use-cases/transfer-to-human-agent`, and its live subpages `plivo docs show voice/use-cases/transfer-to-human-agent/sip-auth-forward` and `plivo docs show voice/use-cases/transfer-to-human-agent/multiparty-call`.
 
 | Header | Question | Options |
 |---|---|---|
@@ -248,10 +258,10 @@ Only when the user's server controls the call (it serves the answer URL); a plat
 2. **Warm only: hold the caller**, not mute (a muted caller still hears the briefing): `plivo voice multiparty participant hold <mpc name> <caller MemberID>`.
 3. **Add the person** with role `agent`, `to` a phone number or SIP endpoint: `plivo voice multiparty participant add <mpc name> --from <+Plivo number> --to <+phone> --role agent --dry-run`, then `--yes` (billed). A SIP endpoint, or context for the person: `plivo api POST /MultiPartyCall/name_<mpc name>/Participant/ --body '{"role":"agent","from":"<+Plivo number>","to":"sip:agent@<contact centre host>","sip_headers":"Reason=refund,OrderId=1234"}' --dry-run`, then `--yes` (`sip_headers` is `key=value`, comma-separated).
 4. **Warm only:** the agent briefs the person, then `plivo voice multiparty participant unhold <mpc name> <caller MemberID>`.
-5. **Remove the AI agent** when the person's `ParticipantJoin` arrives: `plivo voice multiparty participant kick <mpc name> <AI agent MemberID> --dry-run`, then `--yes`.
+5. **Remove the AI agent** only after step 4: the person has been briefed and the caller is unheld, so the two can talk. Not on the person's `ParticipantJoin` (that is when the briefing starts); a cold transfer, with no briefing, removes it on that event. `plivo voice multiparty participant kick <mpc name> <AI agent MemberID> --dry-run`, then `--yes`.
 6. **End the MPC** on the person's `ParticipantExit`: `plivo voice multiparty end <mpc name> --dry-run`, then `--yes`. Without it the caller stays alone (`stayAlone`).
 
-These run from the user's server at call time (the API calls in the docs); the CLI commands are for a test. No `ParticipantJoin` for the person means no answer: the AI agent is still there to tell the caller or try someone else (`add-participant-api-events` in `statusCallbackEvents` gives each dial's result). Hold music: `customerHoldMusicUrl` on `<MultiPartyCall>` must return XML with `<Play>`, `<Speak>` or `<Wait>`, not an audio file.
+These run from the user's server at call time (the API calls in the docs); the CLI commands are for a test. No `ParticipantJoin` for the person means no answer: unhold the caller (`participant unhold`) and keep the AI agent in the call, so it can tell the caller or try someone else (`add-participant-api-events` in `statusCallbackEvents` gives each dial's result). Hold music: `customerHoldMusicUrl` on `<MultiPartyCall>` must return XML with `<Play>`, `<Speak>` or `<Wait>`, not an audio file.
 
 ### Warm transfer to a contact centre over SIP
 

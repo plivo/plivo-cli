@@ -64,14 +64,14 @@ curl -s -X POST http://127.0.0.1:8765/answer
 plivo voice streams test --to ws://127.0.0.1:8765/ws --bidirectional --duration 3 -o json
 ```
 
-The first prints a `<Stream>` with a `wss://` address built from the host it was asked on, so it is only right once the temporary link is up. The second needs `frames_read_back` above 0; it proves the echo agent works, not that Plivo can reach it.
+The first prints a `<Stream>` with a `wss://` address built from the host it was asked on, so it is only right once the temporary link is up. The second needs `play_audio_frames` above 0 (`frames_read_back` counts every message, not only audio); it proves the echo agent works, not that Plivo can reach it.
 
 ## Connect it
 
 The same steps as an own agent in `streaming.md`, with these values:
 
 - **The temporary link** on port 8765. Answer path `/answer`, method POST, WebSocket `wss://<tunnel>/ws`.
-- **Check through the link:** `curl -s -X POST https://<tunnel>/answer` returns a `<Stream>` pointing at `wss://<tunnel>/ws`, and `plivo voice streams simulate --answer-url https://<tunnel>/answer --answer-method POST -o json` passes with `frames_read_back` above 0 (a warning that no `statusCallbackUrl` is set is expected). Do not ask the Readiness question: the echo agent has no AI services to bill.
+- **Check through the link:** `curl -s -X POST https://<tunnel>/answer` returns a `<Stream>` pointing at `wss://<tunnel>/ws`, and `plivo voice streams simulate --answer-url https://<tunnel>/answer --answer-method POST -o json` passes with `stream.play_audio_frames` above 0 (a warning that no `statusCallbackUrl` is set is expected). Do not ask the Readiness question: the echo agent has no AI services to bill.
 - **The app:** `audio-stream-echo-<n>` ("The app"), then "Link the number" (incoming). Outgoing only: no app; `calls make` takes `--answer-url https://<tunnel>/answer --answer-method POST`.
 - India: the line in "Feedback" (`streaming.md`) applies: an Indian number's calls stay in India, so run the echo agent in India.
 
@@ -90,4 +90,5 @@ The call record is checked as in "Check the call record" (`streaming.md`). A sil
 - Headline: "The line works: you heard yourself on a real call. The call record and the echo agent's log agree." The echo agent's log shows a `/ws` request when Plivo connected; say "not known" when you could not read it.
 - Built: `echo_bot.py` (delete it to undo) and the app, with their rollbacks. Stop the echo agent and the temporary link when the test is over.
 - "Anyone with the temporary link can use the echo agent, which only repeats what it hears. Keep it running only while you test."
-- Next: "To connect your own agent, tell me its answer URL. The app and the number stay: I only point the app at your agent" (`streaming.md`, "The app", Reuse).
+- Next: ask the Next agent question (SKILL.md): Plivo agent (`plivo-agent.md`; the link points at port 8765, so stop it and start a new one on port 8000) · My own agent ("My own agent" in `streaming.md`: its answer URL; the app and the number stay, the app is only pointed at the agent: "The app", Reuse) · Stop here.
+- Docs: `plivo docs show voice-agents/audio-streaming/overview`.
