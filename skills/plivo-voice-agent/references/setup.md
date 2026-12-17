@@ -76,6 +76,10 @@ The API gives no currency: add `₹` only when you know the account bills in rup
 
 A number the user cannot port: `external-numbers.md` (forward it to a Plivo number, or have the provider send SIP to the app).
 
+Docs: `plivo docs show numbers/compliance` (KYC and number rules), `plivo docs show numbers/rent-india-numbers` (India).
+
 ## Geo permissions (outgoing)
 
 A 403 `Calls to this destination region are barred` on a call, or code 2030, means the account's geo permissions block that country: Voice, Geo Permissions in the console (SIP trunks: Zentrunk, Geo Permissions). Professional accounts can allow only India and the US; other countries need Enterprise. Offer that, or an incoming test instead.
+
+Docs: `plivo docs show voice/concepts/geo-permissions`.

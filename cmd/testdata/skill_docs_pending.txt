@@ -1,0 +1,3 @@
+# Docs pages a skill names that are in review and not live yet. TestSkillDocPathsExist_live
+# requires each one to be missing: once its page is live, delete the line.
+voice-agents/audio-streaming/integration-guides/pipecat/choose-models   # docs PR: Choose Your Models

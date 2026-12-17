@@ -44,6 +44,9 @@ calls only Indian numbers; the account has cash credits. Geo permissions and
 the concurrent call limit have no API: info lines say where to check them.
 --answer-method defaults to GET, as in ` + "`voice calls make`" + `.
 
+The simulated WebSocket upgrade is signed as Plivo signs a <Stream>;
+--sign-form legacy signs the http:// form Plivo used before 23 Nov 2026.
+
 Each account check names the request it read. A number with no country
 check says so. result is ready, not_ready, or unknown when nothing failed
 but a check could not be made or the call was not simulated; the exit is 0
@@ -155,7 +158,7 @@ func runVoiceStreamsReadiness(cmd *cobra.Command, args []string) error {
 	}
 	if o != nil {
 		o.simulateFlags, o.strict = readyFlags, true
-		signer := streamSigner{profile: profile, authID: client.AuthID, token: client.AuthToken}
+		signer := streamSigner{profile: profile, authID: client.AuthID, token: client.AuthToken, form: readyFlags.signForm}
 		if dryRunFlag {
 			printSimulatePlan(*o, signer)
 		} else {

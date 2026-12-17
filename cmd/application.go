@@ -67,6 +67,7 @@ var (
 	appUpdateAnswerMethod string
 	appUpdateHangupURL    string
 	appUpdateMessageURL   string
+	appUpdateFallbackURL  string
 	appUpdateSIPAuthType  string
 	appUpdateIPACL        string
 	appUpdateCredential   string
@@ -124,6 +125,7 @@ func init() {
 	applicationUpdateCmd.Flags().StringVar(&appUpdateAnswerMethod, "answer-method", "", "GET|POST")
 	applicationUpdateCmd.Flags().StringVar(&appUpdateHangupURL, "hangup-url", "", "new hangup URL")
 	applicationUpdateCmd.Flags().StringVar(&appUpdateMessageURL, "message-url", "", "new message URL")
+	applicationUpdateCmd.Flags().StringVar(&appUpdateFallbackURL, "fallback-answer-url", "", "backup webhook if answer-url fails")
 	applicationUpdateCmd.Flags().StringVar(&appUpdateSIPAuthType, "sip-auth-type", "", "how the app's SIP calls authenticate: "+oneOf(appSIPAuthTypes)+"; none clears it")
 	applicationUpdateCmd.Flags().StringVar(&appUpdateIPACL, "ip-acl", "", "IP access control list uuid from the SIP Authentication API, POST /SipAuth/IpAccessControlList/ (not a plivo sip ip-acl one); with --sip-auth-type ip_acl or ip_acl_and_credential")
 	applicationUpdateCmd.Flags().StringVar(&appUpdateCredential, "credential", "", "credential uuid from the SIP Authentication API, POST /SipAuth/Credential/ (not a plivo sip credentials one); with --sip-auth-type credential or ip_acl_and_credential")
@@ -319,6 +321,9 @@ func runAppUpdate(cmd *cobra.Command, args []string) error {
 	}
 	if appUpdateMessageURL != "" {
 		body["message_url"] = appUpdateMessageURL
+	}
+	if appUpdateFallbackURL != "" {
+		body["fallback_answer_url"] = appUpdateFallbackURL
 	}
 	if len(body) == 0 {
 		return fmt.Errorf("at least one update flag required")
