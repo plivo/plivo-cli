@@ -20,7 +20,7 @@ This file asks the questions, keeps the card and picks the path. Read a `referen
 - "No phone call" is not "free": `streams test`, a full readiness run or `streams simulate` without `--xml-only` sends audio the agent's AI services may bill. Ask the Readiness question once, before the first; one audio probe per setup (`streaming.md`). The echo test has no AI services: no question, and its probes are free (`echo-test.md`).
 - Never run `plivo login` (the user does). Never read, print or ask for an API key or password: the user writes them into `.env` with an editor; check key names only. A key or password pasted into the chat: do not repeat it, store it or use it; say it is exposed, ask them to rotate it and to put the new one in `.env` themselves.
 - Before moving a number to an app or trunk (incoming), record its current `application` from `plivo numbers get <number> -o json`. That is the rollback. `numbers update` cannot put back an empty `application`: say so before you move it. Outgoing only moves nothing: no rollback.
-- Never turn off a signature check to make a check pass, on the agent or on the endpoint. A refused test is a finding: read its hint and fix the cause (the token, `PUBLIC_URL`, the signing form).
+- Never turn off a signature check to make a check pass, on the agent or on the endpoint. A refused test is a finding: read its hint and fix the cause (the token, `PUBLIC_URL`, the signing form). The one exception is an unsigned refusal on a browser login: that is not known (Debug).
 - Report only what you saw: checked, not known, or failed. A call worked only when the record, the agent's or platform's log and a person who heard it agree.
 - Keep the user's own agent as it is: code, platform, speech-to-text, model and voice, unless they pick Plivo TTS ("Reply voice" in `streaming.md`). Otherwise this skill only connects calls.
 
@@ -43,19 +43,20 @@ Classify what the user wrote; ask only when two rows fit, with the Start questio
 
 | The message is | Do |
 |---|---|
-| A question about how something works or what a code means: no call to look at, nothing to set up | Answer from `plivo docs search <terms>` and `plivo docs show <path>`. No pre-check, no status card. Offer setup only if they asked how to do it. |
+| A question about how something works: no call to look at, nothing to set up | Answer from `plivo docs search <terms>` and `plivo docs show <path>`. No pre-check, no status card. Offer setup only if they asked how to do it. |
 | A failing call, a call ID or a hangup code | Debug (below), after pre-check steps 1 and 2. |
-| "Test what I have" or "is it ready", or (found by the pre-check) a number already on a `<Stream>` app or a trunk | The pre-check, the status, then Readiness (`streaming.md` or `sip.md`). Build is not asked. |
+| "Test what I have" or "is it ready" | The pre-check and the status. A number already on a `<Stream>` app or a trunk: Readiness for it (`streaming.md` or `sip.md`), Build not asked. None found: ask Build. |
+| "Carry on", "where were we", a setup started earlier | The pre-check and the status (step 5 finds the apps and trunks, step 6 the agent project): tick what exists and go to the first stage not done. Ask Build only if no path is found. |
 | A new build, or nothing clear | The pre-check, the status, then Build. |
 
 Start: "What do you want to do?" · Learn how it works · Fix a failing call · Test what I have · Build something new.
 
-### Pre-check (read-only, free, before any question)
+### Pre-check (read-only, free, before any question except Start)
 
 1. `plivo --version`. Missing: ask the user to install it (`references/setup.md`).
 2. `plivo auth whoami -o json`. Exit 2: ask the user to run `plivo login` themselves. Note `cash_credits`. At 0 or less read `billing_mode` in `plivo account get -o json`: `prepaid` means billed steps wait for a recharge (`setup.md`, "Credit"), say so now; anything else, or missing, is not known (a postpaid account can show 0): say that and go on. Free steps go on either way. Then `data.meta.currency` from `plivo account usage -o json`: **INR = India, USD = US**. Another currency: say this skill covers India and the US, point to the docs, stop. Empty: use the country of the account's voice numbers; none either: ask "Where is your Plivo account?" (header Country) · India · United States.
 3. `plivo numbers list --services voice -o json`, then `plivo numbers get <number> -o json` for each (at most 5): city, country, and what it points at (app, trunk or nothing). Keep numbers of the account's country.
-4. India only. An Indian number on the account passed KYC when it was rented, which is not proof of today's status. Before linking it or placing any call (the user's own phone included) check it now: `plivo numbers compliance list --country IN --status accepted -o json`, then `plivo numbers compliance get <compliance_id> --expand linked_numbers -o json` to see the number is on an accepted row. Any other status (`submitted`, `rejected`, `suspended`, `expired`) or no row: not done, do not link or call; local work goes on. No Indian number on the account: any accepted row means KYC is done.
+4. India only. An Indian number on the account passed KYC when it was rented, which is not proof of today's status. Before linking it or placing any call (the user's own phone included) check it now: `plivo numbers compliance list --country IN --status accepted -o json`, then `plivo numbers compliance get <compliance_id> --expand linked_numbers -o json` to see the number is on an accepted row. Any other status (`submitted`, `rejected`, `suspended`, `expired`) or no row: not done, do not link or call; local work goes on. No Indian number on the account: any accepted row means KYC is done. Next step by status (`india.md`, check 2): `submitted` keep polling; `rejected` fix and `compliance update`; `suspended` upload proof on the console UCC dashboard; `expired`, `draft` or no row: the KYC question, or Plivo support if it should still be valid.
 5. `plivo account applications list -o json` and `plivo sip trunks list --all -o json`, so nothing is built twice.
 6. In the project folder: a Plivo agent project (`from plivo_agent import Agent` in a Python file, or `plivo-voice-agent` in `requirements.txt` or `pyproject.toml`), a Pipecat or LiveKit project, a Vapi or Retell config, an answer route (`/answer`, `/plivo`, Pipecat's `server.py`), a variable with the agent's address (such as `AGENT_URL`). Names only, never a value.
 
@@ -72,7 +73,7 @@ Your setup
 - India, KYC not done: step 1 is next. Do it with the user from the CLI ("KYC from the CLI" in `india.md`, KYC question first). While it is under review, go on with Build and the agent check.
 - No voice number: step 2 is next. Rent one (`setup.md`, "A new number"), with the price and a yes. India: only after KYC is accepted. Not when a number kept at another provider comes over SIP: it needs none (`external-numbers.md`): "☑ 2. Number: yours, at <provider>".
 - A number already on an app whose answer XML has `<Stream>` (`plivo voice streams simulate --answer-url <url> --answer-method <method> --xml-only -o json`, free: it fetches the answer URL as Plivo does and checks the XML, no call), or on a trunk: show it under the status ("Now: Audio Streaming, on <app>" or "SIP trunking, <trunk>") and go straight to Readiness for it (`streaming.md` or `sip.md`). Ask Build only if the user wants to change it or add a path (the change table below).
-- Steps done: tick them, then ask Build (skip it only for a number that already reaches an agent or a trunk, above). When the message names a platform, mark SIP trunking "(recommended)". ElevenLabs or Cartesia named as the voice of the agent is not a platform to connect: it is the agent's voice (`tts=`, `plivo-agent.md`).
+- Steps done: tick them, then ask Build (skip it only for a number that already reaches an agent or a trunk, above). When the message names a platform, mark SIP trunking "(recommended)". ElevenLabs, or another voice service, named as the voice of the agent is not a platform to connect: it is the agent's voice (`tts=`, `plivo-agent.md`).
 
 | Header | Question | Options |
 |---|---|---|
@@ -103,11 +104,11 @@ Ask these only when not known, and only when a test call is about to be set up (
 
 ## What I know so far
 
-Print it after the Agent answer (SIP: after Build), after the call record in Debug, when the path, a number or the direction changes, and before the first billed step (unless only Done and Next changed). Else one line: "Updated: Calls: outgoing → both (you said)". Each line names its source; no evidence says "not known".
+Print it after the Agent answer (SIP: after Build; a path found and not rebuilt: after the status), after the call record in Debug, when the path, a number or the direction changes, and before the first billed step (unless only Done and Next changed). Else one line: "Updated: Calls: outgoing → both (you said)". Each line names its source; no evidence says "not known".
 
 ```
 What I know so far
-Account:   <account name> (<abcd…wxyz>) · credit above 0 · <INR: India | USD: US> (checked)
+Account:   <account name> (<abcd…wxyz>) · credit above 0 (0 on a postpaid account: not known) · <INR: India | USD: US> (checked)
 Number:    <masked>, <city>, now on <app or trunk>          (your account; one line per number)
 India:     <KYC · purpose · series>                         (checked / not known)
 Build:     <Audio Streaming: Plivo agent, own agent or echo test | SIP: <platform>> → <reference file>
@@ -165,12 +166,12 @@ Stop and ask when one of these applies:
 | A second number ("also") | For the new number only: Vapi stop, number check, rollback, link or route, a new yes. Add a card line | The first number and its setup |
 | Build (streaming ↔ SIP) | Move the number back (rollback) then start the new path at its first step | Account, credit, number, KYC |
 | Platform (one to another) | Platform check and plan in `sip.md`: hosts and logins differ | Number, India results |
-| Agent (echo test, Plivo agent, own agent) | The temporary link on the new agent's port, the app's answer URL (`streaming.md`, "The app", Reuse), that agent's checks | Number, app, account, KYC |
+| Agent (echo test, Plivo agent, own agent) | The temporary link on the new agent's port; the app's answer URL (`streaming.md`, "The app": Reuse repoints it, a new `<bot>` name creates one and re-links the number, each with its own yes); that agent's checks | Number, account, KYC |
 | A second path next to a working one | The new path on its own app or trunk; a second number, or a yes to move this one, with its rollback record | The working path as it is |
 | Account | Pre-check, status, rollback | The user's answers |
 
 4. Never delete what you built without asking. Keep it under "Built" with its rollback; offer cleanup separately, with a preview.
-5. A yes (billed or not: a link, a route, a call) covers one number, direction and target. A test call goes to the user's own phone only, one call per yes: never a list, a loop or another person (`go-live.md`, "Outbound"). After a change, a yes, an answer and a passing check stand for every part the change does not touch; never re-ask an answered question.
+5. A yes (billed or not: a link, a route, a call) covers one number, direction and target. A test call goes to the user's own phone only, one call per yes: never a list, a loop or another person (`go-live.md`, "Outbound"). The one exception is the leg a transfer test makes to the person the user names (`streaming.md`, "Transfer to a human"), with its own billing line. After a change, a yes, an answer and a passing check stand for every part the change does not touch; never re-ask an answered question.
 
 ## The stages
 

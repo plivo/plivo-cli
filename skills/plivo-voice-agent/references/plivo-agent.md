@@ -54,7 +54,7 @@ New folder: make `plivo-agent/`, run the block above again inside it, and run ev
 
 These commands are for macOS, Linux and Git Bash; on Windows the venv's programs are in `.venv/Scripts/` (`python`) and not `.venv/bin/`. A `.venv` made by `uv venv` has no pip: install with `uv pip install --python .venv/bin/python "plivo-voice-agent>=0.2.1" "pipecat-ai[deepgram,openai]"`.
 
-Check that `.env` is in `.gitignore` (`grep -qsx '.env' .gitignore`): when it is not, tell the user to add it before they save a key; do not edit their `.gitignore`.
+Check that git ignores `.env` (`git check-ignore -q .env`; in a folder that is not a git repository there is nothing to check): when it does not, tell the user to add it to `.gitignore` before they save a key; do not edit their `.gitignore`.
 
 ## 4. The agent file and the keys
 
@@ -99,7 +99,7 @@ Another model pair changes the two imports and the two `lambda` lines (step 2). 
 Keys: the user puts them in the environment or writes them into `.env` with an editor, never in chat. Tell them the names to add (step 2's keys); never read, print or ask for a value. Check names only, one at a time, in either place; each prints `set` or `missing`:
 
 ```bash
-for k in PLIVO_AUTH_ID PLIVO_AUTH_TOKEN <the Models answer's keys>; do if [ -n "$(printenv "$k")" ] || grep -qsE "^$k=.+" .env; then echo "$k set"; else echo "$k missing"; fi; done
+for k in PLIVO_AUTH_ID PLIVO_AUTH_TOKEN <the Models answer's keys, plus ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID with `tts=`>; do if [ -n "$(printenv "$k")" ] || grep -qsE "^$k=.+" .env; then echo "$k set"; else echo "$k missing"; fi; done
 ```
 
 India: an Indian number needs KYC accepted first (`india.md`). Where the agent runs: say once, "For an Indian number, your agent must run in India."
