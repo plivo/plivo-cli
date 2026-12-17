@@ -53,7 +53,7 @@ Start: "What do you want to do?" · Learn how it works · Fix a failing call · 
 ### Pre-check (read-only, free, before any question)
 
 1. `plivo --version`. Missing: ask the user to install it (`references/setup.md`).
-2. `plivo auth whoami -o json`. Exit 2: ask the user to run `plivo login` themselves. Note `cash_credits`: at 0 or less, say so now; free steps go on. Then `data.meta.currency` from `plivo account usage -o json`: **INR = India, USD = US**. Another currency: say this skill covers India and the US, point to the docs, stop. Empty: use the country of the account's voice numbers; none either: ask "Where is your Plivo account?" (header Country) · India · United States.
+2. `plivo auth whoami -o json`. Exit 2: ask the user to run `plivo login` themselves. Note `cash_credits`. At 0 or less read `billing_mode` in `plivo account get -o json`: `prepaid` means billed steps wait for a recharge (`setup.md`, "Credit"), say so now; anything else, or missing, is not known (a postpaid account can show 0): say that and go on. Free steps go on either way. Then `data.meta.currency` from `plivo account usage -o json`: **INR = India, USD = US**. Another currency: say this skill covers India and the US, point to the docs, stop. Empty: use the country of the account's voice numbers; none either: ask "Where is your Plivo account?" (header Country) · India · United States.
 3. `plivo numbers list --services voice -o json`, then `plivo numbers get <number> -o json` for each (at most 5): city, country, and what it points at (app, trunk or nothing). Keep numbers of the account's country.
 4. India only. An Indian number on the account passed KYC when it was rented, which is not proof of today's status. Before linking it or placing any call (the user's own phone included) check it now: `plivo numbers compliance list --country IN --status accepted -o json`, then `plivo numbers compliance get <compliance_id> --expand linked_numbers -o json` to see the number is on an accepted row. Any other status (`submitted`, `rejected`, `suspended`, `expired`) or no row: not done, do not link or call; local work goes on. No Indian number on the account: any accepted row means KYC is done.
 5. `plivo account applications list -o json` and `plivo sip trunks list --all -o json`, so nothing is built twice.
@@ -72,7 +72,7 @@ Your setup
 - India, KYC not done: step 1 is next. Do it with the user from the CLI ("KYC from the CLI" in `india.md`, KYC question first). While it is under review, go on with Build and the agent check.
 - No voice number: step 2 is next. Rent one (`setup.md`, "A new number"), with the price and a yes. India: only after KYC is accepted. Not when a number kept at another provider comes over SIP: it needs none (`external-numbers.md`): "☑ 2. Number: yours, at <provider>".
 - A number already on an app whose answer XML has `<Stream>` (`plivo voice streams simulate --answer-url <url> --answer-method <method> --xml-only -o json`, free: it fetches the answer URL as Plivo does and checks the XML, no call), or on a trunk: show it under the status ("Now: Audio Streaming, on <app>" or "SIP trunking, <trunk>") and go straight to Readiness for it (`streaming.md` or `sip.md`). Ask Build only if the user wants to change it or add a path (the change table below).
-- Steps done: tick them, then ask Build (skip it only for a number that already reaches an agent or a trunk, above). When the message names a platform, mark SIP trunking "(recommended)".
+- Steps done: tick them, then ask Build (skip it only for a number that already reaches an agent or a trunk, above). When the message names a platform, mark SIP trunking "(recommended)". ElevenLabs or Cartesia named as the voice of the agent is not a platform to connect: it is the agent's voice (`tts=`, `plivo-agent.md`).
 
 | Header | Question | Options |
 |---|---|---|
@@ -128,7 +128,7 @@ Approved:  <each yes: what it covered, for which number, direction and target>
 | KYC or number missing | Setup | `references/setup.md`; India: `references/india.md` |
 | A call failed, or a code or call ID given | Debug | `references/debugging.md` |
 | A number at another provider (can't port it) | External number | `references/external-numbers.md` |
-| Transfer to a human | Transfer | "Transfer to a human" in `streaming.md`; SIP platforms: `sip.md` |
+| Transfer to a human | Transfer | "Transfer to a human" in `streaming.md`; SIP platforms: `sip.md`. Not for a Plivo agent: `plivo-agent.md` says why |
 | "It works, is it ready?" | Readiness, read-only | "Readiness" in `streaming.md` or `sip.md`, then `go-live.md` |
 | India | Add the India checks | `references/india.md`, before renting, linking or any call |
 | Calls are outgoing or both | Outbound checks | "Outbound" in `references/go-live.md`, before the first call to anyone but the user |

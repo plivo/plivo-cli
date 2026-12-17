@@ -9,6 +9,8 @@ plivo --version                  # if missing: brew install plivo/tap/plivo, or 
 plivo auth whoami -o json        # exit 2 with AUTH_MISSING: the user logs in (below), then run this again
 ```
 
+Windows: every command in this skill is bash. Use Git Bash (or WSL); the venv's programs are in `.venv/Scripts/` (`python`), not `.venv/bin/`; install cloudflared with `winget install --id Cloudflare.cloudflared`. PowerShell and cmd are not covered: say so and ask the user to open Git Bash.
+
 
 Check: `whoami` shows the account the user expects. Read the first name, initial and masked `auth_id` for the card.
 
@@ -28,7 +30,7 @@ On "Use another account", switch, then run the pre-check again: numbers, KYC and
 
 ## Credit
 
-Check: `cash_credits` in `plivo auth whoami -o json` is above 0. If not, send the user to <https://cx.plivo.com/home> to add credits (in India, at least ₹2,000 by card), and read `whoami` again when they say it is done. Free steps go on while they recharge: trunks, URIs, credentials, IP lists and apps cost nothing to create.
+Check: `cash_credits` in `plivo auth whoami -o json` is above 0. If not, read `billing_mode` in `plivo account get -o json`: not `prepaid` (a postpaid account can show 0) is not known: say so and go on. `prepaid`: send the user to <https://cx.plivo.com/home> to add credits, and read `whoami` again when they say it is done. Never quote an amount or a price from memory: <https://www.plivo.com/pricing/> has them. Free steps go on while they recharge: trunks, URIs, credentials, IP lists and apps cost nothing to create.
 
 ## The number
 
