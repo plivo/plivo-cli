@@ -18,7 +18,7 @@ This file asks the questions, keeps the card and picks the path. Read a `referen
 - Every write is two commands, in every file: first with `--dry-run`, show the preview; after the user agrees, the same command with `--yes` in place of `--dry-run`; then read the result back. A yes to a group (sip.md "Create") covers each later preview that matches it; one that differs needs a new yes.
 - Money: Plivo bills number rent and calls (encrypted SIP calls cost extra per minute); a test can also cost on the user's platform or AI services. Before each billed step, check `cash_credits` (`whoami`), say what is billed and by whom, and ask. Show a price only for a number being rented. Never quote call prices or latency figures.
 - "No phone call" is not "free": `streams test`, a full readiness run or `streams simulate` without `--xml-only` sends audio the agent's AI services may bill. Ask the Readiness question once, before the first; one audio probe per setup (`streaming.md`). The echo test has no AI services: no question, and its probes are free (`echo-test.md`).
-- Never run `plivo login` (the user does). Never read, print or ask for an API key or password: the user writes them into `.env` with an editor; check key names only.
+- Never run `plivo login` (the user does). Never read, print or ask for an API key or password: the user writes them into `.env` with an editor; check key names only. A key or password pasted into the chat: do not repeat it, store it or use it; say it is exposed, ask them to rotate it and to put the new one in `.env` themselves.
 - Before moving a number to an app or trunk (incoming), record its current `application` from `plivo numbers get <number> -o json`. That is the rollback. `numbers update` cannot put back an empty `application`: say so before you move it. Outgoing only moves nothing: no rollback.
 - Never turn off a signature check to make a check pass, on the agent or on the endpoint. A refused test is a finding: read its hint and fix the cause (the token, `PUBLIC_URL`, the signing form).
 - Report only what you saw: checked, not known, or failed. A call worked only when the record, the agent's or platform's log and a person who heard it agree.
@@ -153,7 +153,7 @@ Stop and ask when one of these applies:
 | Account | Pre-check, status, rollback | The user's answers |
 
 4. Never delete what you built without asking. Keep it under "Built" with its rollback; offer cleanup separately, with a preview.
-5. A yes (billed or not: a link, a route, a call) covers one number, direction and target. After a change, a yes, an answer and a passing check stand for every part the change does not touch; never re-ask an answered question.
+5. A yes (billed or not: a link, a route, a call) covers one number, direction and target. A test call goes to the user's own phone only, one call per yes: never a list, a loop or another person (`go-live.md`, "Outbound"). After a change, a yes, an answer and a passing check stand for every part the change does not touch; never re-ask an answered question.
 
 ## The stages
 
@@ -178,7 +178,7 @@ Readiness question, own agent on streaming, before the first audio probe: "Run t
 1. With a call ID, read the record first (free): `plivo voice calls get <call_uuid> -o json`, else `plivo sip calls get <call_uuid> -o json`. The one that answers gives the kind of call, number, direction and code. Print the card. Found in neither, or no call ID: "Which kind of call" in `debugging.md`. With only a code and no number, ask: "How does this agent connect?" (header Setup) · Audio Streaming · SIP trunking.
 2. Read only the matching table in `references/debugging.md` (the Plivo agent table first, when that agent answered): the two reuse codes (4010 differs on streams and trunks).
 3. Records and `--xml-only` checks need no yes; an audio probe needs the Readiness question. Stop at the first step whose evidence explains the failure; the call debugger only when nothing does. XML read now shows today's setup, not the call's: say so.
-4. Say what the evidence shows, who must fix it (the user's code, the platform, or Plivo) and the fix. Ask "What next?" (header Fix) · Help me fix it now: "I'll pick up the setup from the broken step." · I'll fix it myself · Ask Plivo support. On "Help me": print the status, ask what is unknown, then follow the Route table from the failed stage. No new test call until the failed part passes, and then only with a new yes.
+4. Say what the evidence shows, who must fix it (the user's code, the platform, or Plivo) and the fix. Ask "What next?" (header Fix) · Help me fix it now: "I'll pick up the setup from the broken step." · I'll fix it myself · Ask Plivo support. On "Help me": print the status, ask what is unknown, then follow the Route table from the failed stage. No new test call until the failed part passes, and then only with a new yes. A test call the user missed or did not answer is a failed attempt too: a retry is a new billed call, so ask the Call question again. A refusal of an unsigned request on a browser login is not known, not a failure (`streaming.md`, "Check it", step 1): one real test call is the proof.
 
 ## Finish and report
 

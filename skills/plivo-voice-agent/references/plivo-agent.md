@@ -104,7 +104,7 @@ The log has one `Call <id> connected` line when a call connects and `Call ended`
 
 1. `curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/health` prints 200.
 2. An unsigned request is refused: `curl -s -o /dev/null -w '%{http_code}\n' -X POST "<PUBLIC_URL>/answer"` prints 403. A 200 means the signature check is off: stop and say so; do not go on.
-3. A signed request passes: `plivo voice streams simulate --answer-url <PUBLIC_URL>/answer --answer-method POST --xml-only -o json` exits 0 with `result` `pass`. A profile from a browser login holds no key to sign with, so the request goes unsigned and the agent refuses it: that check is then not known, and the test call is the proof. A 403 for a signed request: `PUBLIC_URL` is not the address Plivo called, or the profile's token is another account's (`debugging.md`, "Plivo agent").
+3. A signed request passes: `plivo voice streams simulate --answer-url <PUBLIC_URL>/answer --answer-method POST --xml-only -o json` exits 0 with `result` `pass`. A profile from a browser login holds no key to sign with, so the request goes unsigned and the agent refuses it (the CLI prints `fail` on `answer_url`, with a hint that the request went unsigned): that is not a failure of the agent. Report it as not known, do not fix or retry it, and offer one real test call (step 7) as the proof. A 403 for a signed request: `PUBLIC_URL` is not the address Plivo called, or the profile's token is another account's (`debugging.md`, "Plivo agent").
 
 No audio probe here: it would run the user's AI services, and the test call does that anyway.
 
@@ -127,7 +127,7 @@ Only when the user asked for outgoing calls or says yes to this:
 Yes: the Your phone question (SKILL.md) and `india.md` for an Indian phone. Then, with the user's yes to each:
 
 1. Stop the agent. In `voice_agent.py` change `DIRECTION = "inbound"` to `"outbound"` (show the one-line change; edit it with their yes), and start it again (step 5). The call itself is placed with the CLI, so the agent needs no phone number.
-2. Run the readiness check, `plivo voice streams readiness --from <+Plivo number> --to <+phone> --answer-url <PUBLIC_URL>/answer --answer-method POST --xml-only -o json` (`streaming.md`, "Readiness"), and fix every `fail`. An Indian caller ID can only call Indian numbers (`india.md`).
+2. Run the readiness check, `plivo voice streams readiness --from <+Plivo number> --to <+phone> --answer-url <PUBLIC_URL>/answer --answer-method POST --xml-only -o json` (`streaming.md`, "Readiness"), and fix every `fail`, except the unsigned 401 or 403 on `answer_url` of a browser login (not known, as in step 6, check 3). An Indian caller ID can only call Indian numbers (`india.md`).
 3. "Plivo calls the user" in "Test call" (`streaming.md`): preview `plivo voice calls make --from <+Plivo number> --to <+phone> --answer-url <PUBLIC_URL>/answer --answer-method POST --dry-run`, ask the Call question (SKILL.md), then run it once with `--yes`. Never run it again after a timeout or an error: a second run is a second billed call. Find the call instead: `plivo voice calls list --to <+phone> --limit 5 -o json`, take the one placed after the noted time, then "Check the call record" (`streaming.md`).
 
 To answer incoming calls again, set `DIRECTION` back to `"inbound"` and restart.
