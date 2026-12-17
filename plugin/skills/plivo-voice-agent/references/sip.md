@@ -21,7 +21,7 @@ Ask unless the message or the pre-check (a LiveKit project, a Vapi or Retell con
 |---|---|---|
 | Platform | Which platform runs your voice agent? | LiveKit · ElevenLabs · Vapi · Retell |
 
-"Other" covers xAI, another platform and the user's own SIP server. A platform named in the message only sets the recommended Build option: still ask Build (SKILL.md). Put the platform on the card (Build). Then the stops below. Then, if not known, the Calls question (SKILL.md): the trunks depend on it, so ask it before section 1, not at the test call. Then section 1.
+"Other" covers xAI, another platform and the user's own SIP server. A platform named in the message only sets the recommended Build option: still ask Build (SKILL.md), unless a trunk already carries the number (Readiness). Put the platform on the card (Build). Then the stops below. Then, if not known, the Calls question (SKILL.md): the trunks depend on it, so ask it before section 1, not at the test call. Then section 1.
 
 ## Stops before you build
 
@@ -75,6 +75,8 @@ plivo sip connect plan --number +<number> --platform <livekit|elevenlabs|retell|
 
 It takes `--number`, `--platform`, `--direction inbound|outbound|both` (default `both`) and `--uri <host>`. It changes nothing. LiveKit: pass the SIP URI the user gave in section 1 as `--uri <host>` (no `sip:`); without it the plan's `sip uris create` carries a placeholder host, `--uri <project>.sip.livekit.cloud` (India: `<project>.india.sip.livekit.cloud`). A failure in `checks[]` stops the plan (`error.context.checks`): fix it, run again. `requests[]` lists, in order, the origination URI, the credential or IP list, the incoming and outgoing trunks and the `numbers update`, each ending in `--dry-run`; `next_actions[]` lists the platform-side steps. Pass `--direction` to keep only what the call directions need: `inbound` drops the outgoing trunk and its credential (use `both` for Retell); `outbound` drops the URI, the incoming trunk and the `numbers update`. For xAI or another platform, build it by hand from the matrix and "Objects and commands".
 
+Reuse before creating: a trunk made in the console that the pre-check found (`plivo sip trunks list --all -o json`) for this platform and direction, and that passes the Readiness checks below (steps 3 to 6), is reused, not created a second time. Record it under Built as "reused, not built" (nothing here undoes it). One that fails a Readiness check is a finding: say what failed and offer the create below.
+
 Say in plain words what you will create, by name ("An address that sends calls to ElevenLabs, a login ElevenLabs uses to call out, and two trunks, one per direction."), then ask:
 
 | Header | Question | Options |
@@ -83,7 +85,7 @@ Say in plain words what you will create, by name ("An address that sends calls t
 
 ## 3. Create the trunks
 
-Reuse before creating: a trunk made in the console that the pre-check found (`plivo sip trunks list --all -o json`) for this platform and direction, and that passes the Readiness checks below (steps 3 to 6), is reused, not created a second time. Record it under Built as "reused, not built" (nothing here undoes it). One that fails a Readiness check is a finding: say what failed and offer the create below. Name everything `<platform>-in` and `<platform>-out` (add `-2`, `-3` if taken). For each command: run the `--dry-run` preview, check it, run it again with `--yes` in place of `--dry-run`, read the object back with its `get`, note the ID as printed. The Create yes covers each preview that matches the plan; one that differs needs a new yes.
+Name everything `<platform>-in` and `<platform>-out` (add `-2`, `-3` if taken). For each command: run the `--dry-run` preview, check it, run it again with `--yes` in place of `--dry-run`, read the object back with its `get`, note the ID as printed. The Create yes covers each preview that matches the plan; one that differs needs a new yes.
 
 **Incoming:**
 
@@ -193,7 +195,7 @@ Docs: the platform's guide, `plivo docs show sip-trunking/integration-guides/<sl
 
 For "it already works", before the first test call, and before go-live. No Readiness question (no audio). Stop at the first blocking answer. Steps 3 to 5 are for incoming; step 6 for outgoing (and for Retell even when incoming only).
 
-1. `plivo auth whoami -o json`: the account meant, `cash_credits` above 0 (4030 carries no direction, so zero is a risk to incoming too).
+1. `plivo auth whoami -o json`: the account meant, `cash_credits` above 0 (4030 carries no direction, so zero is a risk to incoming too). At 0 or less: `billing_mode` in `plivo account get -o json`; `prepaid` blocks, anything else is not known (`setup.md`, "Credit").
 2. `plivo numbers get <number> -o json` (the incoming number, or the outgoing caller ID): on this account, `voice_enabled` true. India: `india.md`.
 3. Incoming: read `application`. `Trunk/<id>`: `plivo sip trunks get <id> -o json` shows `trunk_direction` `inbound`, `trunk_status` `enabled`, `primary_uri_uuid` set (without it: 4310). `Application/<id>`: an XML app, not a trunk; stop. Any other shape: report it, do not guess.
 4. Incoming: `plivo sip uris get <primary_uri_uuid> -o json` passes "URI checks" and matches the matrix; `authentication_needed` only when the platform challenges Plivo.
