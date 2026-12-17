@@ -28,23 +28,38 @@ This file asks the questions, keeps the card and picks the path. Read a `referen
 
 - Use your agent's question tool (AskUserQuestion in Claude Code: up to 4 questions per call; it adds "Other"). Without one, a numbered list with "Other".
 - Every question has 2 to 4 options, written here or in the reference file. Never make up a question or options. Free text only for the user's own data (a phone, a URL, a port, a SIP address): offer the pre-check's finds as options and end the question with "Type it in Other."; never an option that only says "I'll type it" (one answer must do). Nothing to offer: ask in plain text.
+- An answer outside the options, or "none of these": map it to the nearest option, say which, and confirm once. A refusal ("no", "not now"): hold only the steps that depend on it, go on with the rest, and do not ask the same question again.
 - One option left after the filters: do not ask; say it in one line and go on. Where a step names a default, use it and say so.
+- "Skip all questions", "just do it": give one plan (each step, which are free, which are billed), take one yes for the free steps together, and still ask the call direction, every billed step, every number move and any India filing.
 - Ask only what you do not know. Never pre-pick a call direction or a yes to spending.
 - Say "voice agent", not "bot". Keep out of questions: dry-run, E.164, WebSocket, trunk, URI. One or two short sentences: what happens, what it changes or costs.
 - Mask numbers: `+91 22XX XXX0 75`, `+91 98XX XXX0 45`, `+1 415 XXX 0142`. Show one in full only where the user must dial or type it. Name apps and trunks by name, never by ID.
 
 ## Start here
 
+### Entry router (no command: read the message first)
+
+Classify what the user wrote; ask only when two rows fit, with the Start question (header Start).
+
+| The message is | Do |
+|---|---|
+| A question about how something works or what a code means: no call to look at, nothing to set up | Answer from `plivo docs search <terms>` and `plivo docs show <path>`. No pre-check, no status card. Offer setup only if they asked how to do it. |
+| A failing call, a call ID or a hangup code | Debug (below), after pre-check steps 1 and 2. |
+| "Test what I have" or "is it ready", or (found by the pre-check) a number already on a `<Stream>` app or a trunk | The pre-check, the status, then Readiness (`streaming.md` or `sip.md`). Build is not asked. |
+| A new build, or nothing clear | The pre-check, the status, then Build. |
+
+Start: "What do you want to do?" · Learn how it works · Fix a failing call · Test what I have · Build something new.
+
 ### Pre-check (read-only, free, before any question)
 
 1. `plivo --version`. Missing: ask the user to install it (`references/setup.md`).
 2. `plivo auth whoami -o json`. Exit 2: ask the user to run `plivo login` themselves. Note `cash_credits`: at 0 or less, say so now; free steps go on. Then `data.meta.currency` from `plivo account usage -o json`: **INR = India, USD = US**. Another currency: say this skill covers India and the US, point to the docs, stop. Empty: use the country of the account's voice numbers; none either: ask "Where is your Plivo account?" (header Country) · India · United States.
 3. `plivo numbers list --services voice -o json`, then `plivo numbers get <number> -o json` for each (at most 5): city, country, and what it points at (app, trunk or nothing). Keep numbers of the account's country.
-4. India only. An Indian number on the account means KYC is done: an Indian number can only be rented with accepted KYC (do not check). No Indian number: `plivo numbers compliance list --country IN --status accepted -o json`; any row: KYC done.
+4. India only. An Indian number on the account passed KYC when it was rented, which is not proof of today's status. Before linking it or placing any call (the user's own phone included) check it now: `plivo numbers compliance list --country IN --status accepted -o json`, then `plivo numbers compliance get <compliance_id> --expand linked_numbers -o json` to see the number is on an accepted row. Any other status (`submitted`, `rejected`, `suspended`, `expired`) or no row: not done, do not link or call; local work goes on. No Indian number on the account: any accepted row means KYC is done.
 5. `plivo account applications list -o json` and `plivo sip trunks list --all -o json`, so nothing is built twice.
 6. In the project folder: a Plivo agent project (`from plivo_agent import Agent` in a Python file, or `plivo-voice-agent` in `requirements.txt` or `pyproject.toml`), a Pipecat or LiveKit project, a Vapi or Retell config, an answer route (`/answer`, `/plivo`, Pipecat's `server.py`), a variable with the agent's address (such as `AGENT_URL`). Names only, never a value.
 
-If the message has a call ID, a hangup code or "my call fails": run steps 1 and 2 only and go to **Debug**. Otherwise, whatever the user asked, print the status first:
+A call ID, a hangup code or "my call fails": run steps 1 and 2 only and go to **Debug**. A question that only needs the docs: skip the pre-check and the card. Otherwise, whatever else the user asked, print the status first:
 
 ```
 Your setup
@@ -56,8 +71,8 @@ Your setup
 - US: leave out the KYC line and number the rest 1 and 2.
 - India, KYC not done: step 1 is next. Do it with the user from the CLI ("KYC from the CLI" in `india.md`, KYC question first). While it is under review, go on with Build and the agent check.
 - No voice number: step 2 is next. Rent one (`setup.md`, "A new number"), with the price and a yes. India: only after KYC is accepted. Not when a number kept at another provider comes over SIP: it needs none (`external-numbers.md`): "☑ 2. Number: yours, at <provider>".
-- A number already on an app whose answer XML has `<Stream>` (`plivo voice streams simulate --answer-url <url> --answer-method <method> --xml-only -o json`, free: it fetches the answer URL as Plivo does and checks the XML, no call), or on a trunk: show it under the status ("Now: Audio Streaming, on <app>" or "SIP trunking, <trunk>") and still ask Build.
-- Steps done: tick them, then always ask Build (never skip it). When the message names a platform, mark SIP trunking "(recommended)".
+- A number already on an app whose answer XML has `<Stream>` (`plivo voice streams simulate --answer-url <url> --answer-method <method> --xml-only -o json`, free: it fetches the answer URL as Plivo does and checks the XML, no call), or on a trunk: show it under the status ("Now: Audio Streaming, on <app>" or "SIP trunking, <trunk>") and go straight to Readiness for it (`streaming.md` or `sip.md`). Ask Build only if the user wants to change it or add a path (the change table below).
+- Steps done: tick them, then ask Build (skip it only for a number that already reaches an agent or a trunk, above). When the message names a platform, mark SIP trunking "(recommended)".
 
 | Header | Question | Options |
 |---|---|---|
@@ -150,6 +165,8 @@ Stop and ask when one of these applies:
 | A second number ("also") | For the new number only: Vapi stop, number check, rollback, link or route, a new yes. Add a card line | The first number and its setup |
 | Build (streaming ↔ SIP) | Move the number back (rollback) then start the new path at its first step | Account, credit, number, KYC |
 | Platform (one to another) | Platform check and plan in `sip.md`: hosts and logins differ | Number, India results |
+| Agent (echo test, Plivo agent, own agent) | The temporary link on the new agent's port, the app's answer URL (`streaming.md`, "The app", Reuse), that agent's checks | Number, app, account, KYC |
+| A second path next to a working one | The new path on its own app or trunk; a second number, or a yes to move this one, with its rollback record | The working path as it is |
 | Account | Pre-check, status, rollback | The user's answers |
 
 4. Never delete what you built without asking. Keep it under "Built" with its rollback; offer cleanup separately, with a preview.
