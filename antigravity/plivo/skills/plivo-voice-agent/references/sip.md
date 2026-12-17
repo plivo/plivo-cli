@@ -83,7 +83,7 @@ Say in plain words what you will create, by name ("An address that sends calls t
 
 ## 3. Create the trunks
 
-Name everything `<platform>-in` and `<platform>-out` (add `-2`, `-3` if taken: `plivo sip trunks list --all -o json`). For each command: run the `--dry-run` preview, check it, run it again with `--yes` in place of `--dry-run`, read the object back with its `get`, note the ID as printed. The Create yes covers each preview that matches the plan; one that differs needs a new yes.
+Reuse before creating: a trunk made in the console that the pre-check found (`plivo sip trunks list --all -o json`) for this platform and direction, and that passes the Readiness checks below (steps 3 to 6), is reused, not created a second time. Record it under Built as "reused, not built" (nothing here undoes it). One that fails a Readiness check is a finding: say what failed and offer the create below. Name everything `<platform>-in` and `<platform>-out` (add `-2`, `-3` if taken). For each command: run the `--dry-run` preview, check it, run it again with `--yes` in place of `--dry-run`, read the object back with its `get`, note the ID as printed. The Create yes covers each preview that matches the plan; one that differs needs a new yes.
 
 **Incoming:**
 
