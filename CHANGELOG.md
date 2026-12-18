@@ -5,7 +5,7 @@ All notable changes to the Plivo CLI are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.6.0] - 2026-12-17
+## [1.6.0] - 2026-12-18
 
 ### Added
 
@@ -38,6 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   upgrade is `AUTH_FORBIDDEN` (exit 2) and names the form it used.
 - `plivo docs search` returns pages that match any of your words, with the pages
   that match the most words first. A page used to need every word.
+- `plivo voice streams test --to` refuses an address without a `ws://`,
+  `wss://`, `http://` or `https://` scheme and a host (`BAD_FLAG` on `--to`)
+  before it connects.
 - The `plivo-voice-agent` skill never turns a signature check off, sends test
   calls only to your own phone, asks before each billed call, and checks an
   Indian number's current status before linking it or calling.
@@ -45,7 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Built with Go 1.26.12, which fixes four vulnerabilities in Go's `net/http`
-  (GO-2026-7037, GO-2026-7049, GO-2026-7051 and GO-2026-7052).
+  and the packages around it (GO-2026-7037, GO-2026-7049, GO-2026-7051 and
+  GO-2026-7052).
 
 ## [1.5.1] - 2026-12-10
 
