@@ -94,7 +94,7 @@ skill-hashes: ## Regenerate cmd/skill_hashes.go after a SKILL.md change (git fet
 	go run ./tools/skillhashes -o cmd/skill_hashes.go
 
 # Skills kept out of plugin/skills: they pip-install packages, clone an example
-# and download a tunnel tool, which the Claude directory policy does not allow in
+# and download a tunnel tool, which the plugin directory policy does not allow in
 # a plugin. The CLI still ships them (`plivo skill install`, after an ask).
 # cmd/skill_test.go (pluginExcluded) holds the same list.
 PLUGIN_EXCLUDE := plivo-voice-agent plivo-audio-streaming

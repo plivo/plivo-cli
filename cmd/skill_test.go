@@ -1041,7 +1041,7 @@ func TestSkillUpdate_reportsARetiredSkillInTheProject(t *testing.T) {
 }
 
 // Skills kept out of plugin/skills: they pip-install packages, clone an example
-// and download a tunnel tool, which the Claude directory policy does not allow in
+// and download a tunnel tool, which the plugin directory policy does not allow in
 // a plugin. The Makefile's PLUGIN_EXCLUDE holds the same list.
 var pluginExcluded = map[string]bool{"plivo-voice-agent": true, "plivo-audio-streaming": true}
 
