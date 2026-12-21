@@ -2,7 +2,7 @@
   "name": "plivo",
   "displayName": "Plivo",
   "version": "1.6.0",
-  "description": "Build Plivo CX agents, put voice agents on real phone calls and run Plivo tasks from your agent: skills for CX agents, the Plivo CLI, SIP trunking, audio streaming, Voice XML, text-to-speech and call forwarding.",
+  "description": "Build Plivo CX agents, connect voice agents to phone calls over SIP trunking and run Plivo tasks from your agent: skills for CX agents, the Plivo CLI, SIP trunking, Voice XML, text-to-speech and call forwarding. Some commands send your question and call records to Plivo's AI assistant, an AI service run by Plivo, which writes the answer.",
   "author": {
     "name": "Plivo",
     "email": "cx-tech@plivo.com",
@@ -12,7 +12,7 @@
   "repository": "https://github.com/plivo/plivo-cli",
   "license": "Apache-2.0",
   "keywords": ["plivo", "ai-agents", "voice", "voice-agents", "sip-trunking", "voice-xml", "text-to-speech", "call-forwarding", "sms", "telephony"],
-  "icon": "./icon.png",
+  "icon": "./.claude-plugin/icon.png",
   "documentationUrl": "https://www.plivo.com/docs/",
   "supportUrl": "https://support.plivo.com/",
   "privacyPolicyUrl": "https://www.plivo.com/legal/privacy/",

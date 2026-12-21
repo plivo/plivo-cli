@@ -1,6 +1,6 @@
 ---
 name: plivo-cx-agents
-description: Build, update, test and publish Plivo CX Agents (conversation flows made of nodes) through the Agents API and the Plivo CLI. Trigger whenever the user wants to create, edit, wire, validate, test or publish a Plivo CX agent or flow, asks which Plivo nodes to use, or mentions AgentFlowNode / agent_uuid / the Agents API.
+description: Build, update, test and publish Plivo CX Agents (conversation flows made of nodes) through the Agents API and the Plivo CLI. Test scenarios and simulated calls are written by Plivo's AI models, run by Plivo. Trigger whenever the user wants to create, edit, wire, validate, test or publish a Plivo CX agent or flow, asks which Plivo nodes to use, or mentions AgentFlowNode / agent_uuid / the Agents API.
 license: Apache-2.0
 ---
 
@@ -26,7 +26,7 @@ Docs: [Agents API](https://plivo-agent-docs.mintlify.app/api/overview), [buildin
 
 ## Workflow
 
-Use the Plivo CLI. It handles auth and adds `/v1/Account/<auth_id>` to paths. Check it with `plivo --version`. Not on PATH: `brew install plivo/tap/plivo`. Without Homebrew, ask the user to install it from <https://github.com/plivo/plivo-cli#install> (the installer checks the release signature) rather than running an install script yourself. Then `plivo auth whoami`: if it exits 2, ask the user to run `plivo login` in their own terminal, which signs in through the browser. Don't run it yourself.
+Use the Plivo CLI. It handles auth and adds `/v1/Account/<auth_id>` to paths. Check it with `plivo --version`. Not on PATH: ask the user to install it (the steps are in the plugin README and at <https://github.com/plivo/plivo-cli#install>; they pin and check the release checksums), and never download or run an install script or package yourself. Then `plivo auth whoami`: if it exits 2, ask the user to run `plivo login` in their own terminal, which signs in through the browser. Don't run it yourself.
 
 1. `plivo api GET /AgentFlowNode/ > catalogue.json`: every node type and its handles. The preflight reads this file.
 2. `plivo agents nodes get <type>`: the JSON Schema, once per type you use.

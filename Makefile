@@ -93,9 +93,19 @@ docs: ## Regenerate the command reference (docs/COMMANDS.md)
 skill-hashes: ## Regenerate cmd/skill_hashes.go after a SKILL.md change (git fetch origin first)
 	go run ./tools/skillhashes -o cmd/skill_hashes.go
 
-plugin-skills: ## Copy the skill folders in skills/plivo-* (the source) into plugin/skills and antigravity/plivo/skills after a skill change
+# Skills kept out of plugin/skills: they pip-install packages, clone an example
+# and download a tunnel tool, which the plugin directory policy does not allow in
+# a plugin. The CLI still ships them (`plivo skill install`, after an ask).
+# cmd/skill_test.go (pluginExcluded) holds the same list.
+PLUGIN_EXCLUDE := plivo-voice-agent plivo-audio-streaming
+
+plugin-skills: ## Copy the skill folders in skills/plivo-* (the source) into plugin/skills (minus PLUGIN_EXCLUDE) and antigravity/plivo/skills after a skill change
 	@for s in skills/plivo-*/; do n=$$(basename $$s); \
-	  for d in plugin/skills antigravity/plivo/skills; do mkdir -p $$d/$$n && rsync -a --delete $$s $$d/$$n/; done; done
+	  mkdir -p antigravity/plivo/skills/$$n && rsync -a --delete $$s antigravity/plivo/skills/$$n/; \
+	  case " $(PLUGIN_EXCLUDE) " in \
+	    *" $$n "*) rm -rf plugin/skills/$$n;; \
+	    *) mkdir -p plugin/skills/$$n && rsync -a --delete $$s plugin/skills/$$n/;; \
+	  esac; done
 
 clean: ## Remove build artefacts
 	rm -f $(BINARY)

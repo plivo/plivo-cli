@@ -1,12 +1,12 @@
 ---
 name: plivo-tts
-description: "Gives a Plivo user the right Text-to-Speech setup, from the Plivo CLI. It first asks what you are building: an audio file, prompts to play on a call, or a live voice agent. For files and prompts it picks a voice, synthesizes WAV, MP3, raw PCM, 32-bit float or 8 kHz mu-law and A-law (raw or in a WAV file), applies pronunciation dictionaries and checks usage. For a voice agent it picks the audio format for Pipecat, LiveKit Agents or your own WebSocket code over Audio Streaming or SIP trunking, explains how to connect Plivo TTS to each, and covers barge-in, word timestamps, latency, Indian and mixed Hindi-English replies and characters per call. Use when someone wants text to speech, a Plivo voice, a realtime TTS socket or a voice for an AI agent. Not for speech inside a live call by Voice XML (plivo-voice-xml) or for connecting an agent to calls (plivo-voice-agent)."
+description: "Gives a Plivo user the right Text-to-Speech setup, from the Plivo CLI. It first asks what you are building: an audio file, prompts to play on a call, or a live voice agent. For files and prompts it picks a voice, synthesizes WAV, MP3, raw PCM, 32-bit float or 8 kHz mu-law and A-law (raw or in a WAV file), applies pronunciation dictionaries and checks usage; Plivo's text-to-speech models, run by Plivo, produce the audio. For a voice agent it picks the audio format for Pipecat, LiveKit Agents or your own WebSocket code over Audio Streaming or SIP trunking, explains how to connect Plivo TTS to each, and covers barge-in, word timestamps, latency, Indian and mixed Hindi-English replies and characters per call. Use when someone wants text to speech, a Plivo voice, a realtime TTS socket or a voice for an AI agent. Not for speech inside a live call by Voice XML (plivo-voice-xml) or for connecting an agent to calls (plivo-voice-agent)."
 license: Apache-2.0
 ---
 
 # Plivo Text-to-Speech: make audio from text, or give a voice agent its voice
 
-Take a developer, or their coding agent, from a Plivo account to speech that fits what they are building. The first question decides the path: an audio file (batch, one CLI command), prompts to play on a call, or a live voice agent (a realtime WebSocket that code on their side talks to). This file covers Plivo's TTS API, not the voice agent around it (speech to text, the model, the call). Related skills, if installed: `plivo skill install voice-agent` (a voice agent on real calls, over `<Stream>` or a SIP trunk; it sends you here to pick its voice), `plivo skill install voice-xml` (Plivo XML, including `<Speak>`), `plivo skill install` (the CLI's own skill). Without them, use `plivo <command> --help`. A voice agent whose test call does not work yet belongs to the voice-agent skill: finish it there, then come back.
+Take a developer, or their coding agent, from a Plivo account to speech that fits what they are building. The first question decides the path: an audio file (batch, one CLI command), prompts to play on a call, or a live voice agent (a realtime WebSocket that code on their side talks to). This file covers Plivo's TTS API, not the voice agent around it (speech to text, the model, the call). Related skills, if installed: `voice-agent` (a voice agent on real calls, over `<Stream>` or a SIP trunk; it sends you here to pick its voice; the user installs it themselves), `voice-xml` (Plivo XML, including `<Speak>`) and `cli` (the CLI's own skill). Offer `voice-xml` or `cli` and install it only on a yes, as the plivo-cli skill's Install question says. Without them, use `plivo <command> --help`. A voice agent whose test call does not work yet belongs to the voice-agent skill: finish it there, then come back.
 
 ## Rules for every step
 
@@ -38,9 +38,9 @@ Create these three tasks first, then run the steps in order. Stop at the first f
 ### Step 1: check tools and login
 
 ```bash
-plivo --version                  # if missing: brew install plivo/tap/plivo, or the install.sh one-liner from the Plivo docs
+plivo --version                  # if missing: ask the user to install it (plugin README or https://github.com/plivo/plivo-cli#install); never run an install script yourself
 plivo auth whoami -o json        # exit 2 with AUTH_MISSING: the user logs in (below), then run this again
-plivo tts pronunciation-dictionaries     # exit 1 with an unknown command: the CLI is too old for this skill; upgrade it (plivo upgrade)
+plivo tts pronunciation-dictionaries     # exit 1 with an unknown command: the CLI is too old for this skill; ask the user to upgrade it (same steps)
 ```
 
 Check: `whoami` shows the account the user expects, and `plivo tts pronunciation-dictionaries` exits 0 and prints its help.
@@ -60,7 +60,7 @@ Check: the answer is recorded. Then branch the whole flow:
 
 - An audio file or Prompts to play on a call: the file branch, steps F1 to F4. The answer already says where the audio plays, so F1 does not ask it again.
 - A live voice agent: the voice agent branch, steps V1 to V8.
-- Anything else (an IVR menu, text spoken inside a call with no file): `<Speak>` in Voice XML does that, so send the user to `plivo skill install voice-xml`.
+- Anything else (an IVR menu, text spoken inside a call with no file): `<Speak>` in Voice XML does that, so offer the `voice-xml` skill (ask first).
 
 ## File branch: steps F1 to F4, from a text to a checked audio file
 
@@ -165,7 +165,7 @@ plivo tts pronunciation-dictionaries delete pd_... --dry-run      # then --yes, 
 
 ## Use the audio on a call (file branch)
 
-- **Play a file.** Synthesize `wav` (`--sample-rate 8000` or `16000`) or `mp3`, host it at an HTTPS URL, and play it from the answer XML with `<Play>https://.../message.mp3</Play>`. `<Play>` takes mp3 or wav up to 10 MB, 8 or 16 kHz mono recommended; it does not take raw mu-law. To speak plain text inside a call with no file, use the `<Speak>` element instead (`plivo skill install voice-xml`).
+- **Play a file.** Synthesize `wav` (`--sample-rate 8000` or `16000`) or `mp3`, host it at an HTTPS URL, and play it from the answer XML with `<Play>https://.../message.mp3</Play>`. `<Play>` takes mp3 or wav up to 10 MB, 8 or 16 kHz mono recommended; it does not take raw mu-law. To speak plain text inside a call with no file, use the `<Speak>` element instead (the `voice-xml` skill, offered with an ask first).
 - **A voice agent that speaks live** does not play files: use the voice agent branch below.
 
 ## Voice agent branch: steps V1 to V8, from a working call to a voice that holds a conversation
@@ -196,7 +196,7 @@ For an Indian language, ask in plain text which one (Hindi, Bengali, Tamil, Telu
 
 The standard paths are Pipecat with Audio Streaming (Pipecat's Plivo serializer talks to `<Stream>`), LiveKit Agents with SIP trunking (LiveKit's SIP service takes the call) and your own WebSocket code with Audio Streaming (your handler is the `<Stream>` WebSocket). LiveKit with Audio Streaming is not a LiveKit path: offer SIP trunking. Pipecat with SIP trunking is **risky**: it needs a transport this file does not cover, so ask which one and check the audio rate it takes. Your own code with SIP trunking means your own SIP and media stack, with G.711 at 8 kHz (step V3).
 
-If Test call is "Not yet": stop. Send the user to `plivo skill install voice-agent` (Audio Streaming or SIP trunking), tell them to come back when a test call connects, and leave the later tasks pending. If it is "Yes", you can confirm the setup without placing a call: `plivo voice streams readiness <number> -o json` (v1.3.2 or later, Audio Streaming only; `fail` lines come first, `unknown` is not a pass).
+If Test call is "Not yet": stop. Point the user to the `voice-agent` skill (Audio Streaming or SIP trunking), which they install themselves, tell them to come back when a test call connects, and leave the later tasks pending. If it is "Yes", you can confirm the setup without placing a call: `plivo voice streams readiness <number> -o json` (v1.3.2 or later, Audio Streaming only; `fail` lines come first, `unknown` is not a pass).
 
 Check: all five answers are recorded, and either a test call works or the user has been sent to the skill that makes it work.
 
@@ -243,7 +243,7 @@ First the user adds `PLIVO_AUTH_ID`, `PLIVO_AUTH_TOKEN` and `PLIVO_VOICE_ID` (th
 
 Pipecat has a Plivo TTS service (contributed by Plivo to Pipecat's repository) from 1.18.0. LiveKit Agents has no Plivo plugin, so for LiveKit the user writes a small one over this socket, modelled on LiveKit's Cartesia plugin, and tells the user it is their own code, not an official Plivo package. Read the installed version first (`uv pip show pipecat-ai` or `livekit-agents`) and follow its names where they differ, and say so.
 
-- **Pipecat** (Python 3.11 or later): start from the Plivo example `pipecat-examples/plivo-chatbot/inbound` (or let `plivo skill install voice-agent` build a Plivo agent, which speaks with Koyal already and needs none of this), run `uv add "pipecat-ai[plivo]>=1.18.0"` (the example pins an older floor, and an old lock file can keep an older version), and replace only the `tts = ...` block of `bot.py`:
+- **Pipecat** (Python 3.11 or later): start from the user's agent built on Pipecat's Plivo example (`pipecat-examples/plivo-chatbot/inbound`, which they clone themselves), or the `voice-agent` skill, which the user installs themselves and which builds a Plivo agent that speaks with Koyal already and needs none of this. Make sure the project has Pipecat 1.18.0 or later with its `plivo` extra (check `uv pip show pipecat-ai`; if it is older, tell the user to upgrade it themselves: the example pins an older floor, and an old lock file can keep an older version), and replace only the `tts = ...` block of `bot.py`:
 
   ```python
   from pipecat.services.plivo.tts import PlivoTTSService
@@ -320,13 +320,13 @@ Characters per call minute is the characters difference divided by the call's mi
 
 Check: you have characters per call minute and per spoken minute from the `done` events (on Pipecat, from its log and the usage difference), and the usage difference as a cross-check when the account was quiet.
 
-Report, short, in this order: the framework and call path; the voice and language code; the audio format used; whether the first test call sounded right (the user's answer, not yours); the interruption result; the median and worst `ttfb_ms` (on Pipecat, its TTFB metric) against the target; characters per call minute and per spoken minute; what was not verified (for instance the empty final message, Hindi sentence ends, Hindi timestamps); and the next step, such as `plivo skill install voice-agent` for go-live and monitoring.
+Report, short, in this order: the framework and call path; the voice and language code; the audio format used; whether the first test call sounded right (the user's answer, not yours); the interruption result; the median and worst `ttfb_ms` (on Pipecat, its TTFB metric) against the target; characters per call minute and per spoken minute; what was not verified (for instance the empty final message, Hindi sentence ends, Hindi timestamps); and the next step, such as pointing the user to the `voice-agent` skill (they install it themselves) for go-live and monitoring.
 
 ## Realtime socket reference
 
 Use it when text arrives piece by piece, as a model writes it, and the audio must start before the text ends. It is not a CLI command. Endpoint: `wss://api.plivo.com/v1/Account/<auth_id>/TTS/Realtime/`, with the Auth ID and Auth Token as HTTP Basic auth on the upgrade request. A bad credential is refused with an HTTP status, so the socket never opens, and so is an upgrade the service cannot serve (`429 concurrency_limit`, `503 at_capacity` or `502 backend_error`, each with `Retry-After: 1`: wait that long and retry). There are no query parameters: one returns `400 invalid_request` and the socket does not open, and a plain GET with no upgrade returns `426`. Every option goes in the first `text` message of a reply.
 
-A runnable start. Save it as `realtime_tts.py`. The user puts `PLIVO_AUTH_ID`, `PLIVO_AUTH_TOKEN` and `PLIVO_VOICE_ID` in `.env`; never read, cat or print that file. Running the script bills per character, like step F3: do the credit check (step 2) and take a `plivo tts usage -o json` reading, then ask "Run a test of about <N> characters now? Plivo bills per character." (header Run test; the script as written sends 16 characters, so count the new text if you change it), and run it only on yes. `uv run --script` alone does not load `.env`, so run:
+A runnable start. Save it as `realtime_tts.py`. The user puts `PLIVO_AUTH_ID`, `PLIVO_AUTH_TOKEN` and `PLIVO_VOICE_ID` in `.env`; never read, cat or print that file. Running the script bills per character, like step F3: do the credit check (step 2) and take a `plivo tts usage -o json` reading, then ask "Run a test of about <N> characters now? Plivo bills per character." (header Run test; the script as written sends 16 characters, so count the new text if you change it). Never run it yourself: on yes, give the user the command below to run in their own terminal. The first run has `uv` fetch the pinned `websockets` package from PyPI. `uv run --script` alone does not load `.env`, so the command is:
 
 ```bash
 uv run --env-file .env --script realtime_tts.py
@@ -337,7 +337,7 @@ The script:
 ```python
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["websockets>=14"]
+# dependencies = ["websockets==15.0.1"]
 # ///
 import asyncio
 import base64
@@ -474,4 +474,4 @@ Do not guess from other platforms. The Plivo Text-to-Speech docs are published: 
 
 The pages are under https://www.plivo.com/docs/models/text-to-speech/: `overview`, `quickstart`, `ai-coding-agent`, `concepts/voices`, `api/voices`, `concepts/pronunciation`, `api/pronunciation-dictionaries`, `concepts/realtime`, `api/realtime`, `api/overview`, `api/batch`, `api/usage` and `troubleshooting/errors`.
 
-`plivo docs search` does not reliably reach these pages: `text-to-speech` finds the overview, the API overview, the batch, realtime and pronunciation pages and others, and a phrase such as `text-to-speech realtime` finds nothing, so open the page above instead of searching (`plivo docs show models/text-to-speech/api/realtime` works for a known page). A hit counts only if it is about the TTS models API: `<Speak>`, SSML, voice use-case and integration pages are a different product, so ignore them. Next, `plivo ask "<question>"`, which can also see the account; treat its answer as evidence and prefer the docs where they conflict. The docs do not give a price, a latency figure, a TTS host in India, how a voice handles mixed-language text, or whether an empty final `text` with `finish: true` is accepted: say so and route to Plivo support or the account manager. Out of scope: speech to text, the model behind a voice agent, the call itself (`plivo skill install voice-agent`), and the `<Speak>` element's own voices (`plivo skill install voice-xml`).
+`plivo docs search` does not reliably reach these pages: `text-to-speech` finds the overview, the API overview, the batch, realtime and pronunciation pages and others, and a phrase such as `text-to-speech realtime` finds nothing, so open the page above instead of searching (`plivo docs show models/text-to-speech/api/realtime` works for a known page). A hit counts only if it is about the TTS models API: `<Speak>`, SSML, voice use-case and integration pages are a different product, so ignore them. Next, `plivo ask "<question>"`, which can also see the account; treat its answer as evidence and prefer the docs where they conflict. The docs do not give a price, a latency figure, a TTS host in India, how a voice handles mixed-language text, or whether an empty final `text` with `finish: true` is accepted: say so and route to Plivo support or the account manager. Out of scope: speech to text, the model behind a voice agent, the call itself (the `voice-agent` skill, which the user installs themselves), and the `<Speak>` element's own voices (the `voice-xml` skill, offered with an ask first).

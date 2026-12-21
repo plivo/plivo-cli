@@ -1,6 +1,6 @@
 ---
 name: plivo-voice-xml
-description: "Writes, checks and tests Plivo Voice XML, the document an answer URL returns to control a call, as a short conversation: asks what the call should do, writes and checks the XML, creates the app, links the number, places a test call and debugs it. Covers Speak, Play, GetDigits/GetInput IVRs, Dial forwarding, Record and voicemail, Conference, MultiPartyCall. Use for Plivo XML, answer or action URLs, 8011/8012 invalid XML, 7011 URL errors, X-Plivo-Signature-V3 checks. Not for WebSocket voice bots (plivo-audio-streaming) or SIP trunks (plivo-sip-trunking)."
+description: "Writes, checks and tests Plivo Voice XML, the document an answer URL returns to control a call, as a short conversation: asks what the call should do, writes and checks the XML, creates the app, links the number, places a test call and debugs it. Covers Speak, Play, GetDigits/GetInput IVRs, Dial forwarding, Record and voicemail, Conference, MultiPartyCall. `plivo ask` sends the question to Plivo's AI assistant, run by Plivo, which writes the answer. Use for Plivo XML, answer or action URLs, 8011/8012 invalid XML, 7011 URL errors, X-Plivo-Signature-V3 checks. Not for WebSocket voice bots (plivo-audio-streaming) or SIP trunks (plivo-sip-trunking)."
 license: Apache-2.0
 ---
 
@@ -10,7 +10,7 @@ Rules here come from the Plivo docs unless marked *observed* (seen on real calls
 
 When this file runs out: `plivo docs search "<terms>"` and `plivo docs show <path>` (no credentials needed), then `plivo ask "<question>"` (rate limited; it can see the account). Prefer the docs where `plivo ask` disagrees with them. This skill cannot see the user's server: ask for the exact HTTP status and bytes.
 
-Install another skill when the task leaves XML: `plivo skill install audio-streaming` for WebSocket voice bots and `<Stream>`, `plivo skill install sip-trunking` for SIP trunks (no answer URL, no XML). For CLI flags run `plivo <cmd> --help`.
+Offer another skill when the task leaves XML: `sip-trunking` for SIP trunks (no answer URL, no XML), installed only on a yes (the plivo-cli skill's Install question), and `audio-streaming` for WebSocket voice bots and `<Stream>`, which the user installs themselves. For CLI flags run `plivo <cmd> --help`.
 
 ## Rules for every step
 
@@ -41,7 +41,7 @@ When the user pastes XML or a failing call, skip to step 2 (fix) or step 6 (debu
 | Number | Which number should run this? Its calls will follow these instructions until you switch it back. | Up to two of the account's numbers, each "<masked number>: now used by <app name>" · "I'll pick one later." |
 | Hosting | Where should the call instructions live? | On my server: "You have a public HTTPS address." · On this computer, for a test: "I'll serve the file here and open a temporary link." |
 
-"Other" answers such as a conference, a message read out, or a multiparty call map to the patterns below. Then ask in plain text only what the flow needs: the menu options and what each key does, the phone to forward to and how long it rings, whether calls are recorded and how callers are told, and what callers hear first. For a voice agent on the call, hand over to `plivo skill install audio-streaming`.
+"Other" answers such as a conference, a message read out, or a multiparty call map to the patterns below. Then ask in plain text only what the flow needs: the menu options and what each key does, the phone to forward to and how long it rings, whether calls are recorded and how callers are told, and what callers hear first. For a voice agent on the call, point the user to the `audio-streaming` skill, which they install themselves.
 
 ## Steps 1 to 6: from the idea to a tested call
 
@@ -90,7 +90,7 @@ handler = functools.partial(H, directory=sys.argv[2])
 http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), handler).serve_forever()
 ```
 
-Then open a tunnel: `cloudflared tunnel --config /dev/null --url http://127.0.0.1:8080` (free, no account; the link is in its output as `https://<name>.trycloudflare.com`), or `ngrok http 8080`. Ask before you install either. Point `action` and `<Redirect>` URLs at the tunnel link plus the file name. Static files cannot branch on `Digits` or `DialStatus`: every key gets the same next document, which is enough to test the flow, not to ship it. Tell the user the link changes each time the tunnel restarts, and that anyone with it can read the files.
+Then open a tunnel: `cloudflared tunnel --no-autoupdate --config /dev/null --url http://127.0.0.1:8080` (free, no account; the link is in its output as `https://<name>.trycloudflare.com`), or `ngrok http 8080`. Use one the user already has and never install either yourself: if they have neither, ask them to install one, or to use their own public HTTPS host. Point `action` and `<Redirect>` URLs at the tunnel link plus the file name. Static files cannot branch on `Digits` or `DialStatus`: every key gets the same next document, which is enough to test the flow, not to ship it. Tell the user the link changes each time the tunnel restarts, and that anyone with it can read the files.
 
 ### Step 3: create or update the application
 

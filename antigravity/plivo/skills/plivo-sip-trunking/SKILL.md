@@ -1,12 +1,12 @@
 ---
 name: plivo-sip-trunking
-description: "Takes a new or existing Plivo user from a voice agent on LiveKit, ElevenLabs, Retell, Vapi, xAI or a self-hosted SIP stack to real phone calls over Plivo SIP trunking (Zentrunk), using the Plivo CLI. It checks credit, KYC and the number, asks which platform and which call directions, checks the platform's SIP host answers, creates the origination URI, credential or IP list and trunks, routes the number, walks the user through the platform-side setup and test calls in both directions, then covers go-live, SIP REFER transfers and debugging. Use for origination URIs, inbound or outbound trunks, TCP/TLS/UDP transport, Zentrunk hangup codes (4090, 4170, 4590), India calling rules. Not for WebSocket voice agents (plivo-audio-streaming) or Plivo XML (plivo-voice-xml)."
+description: "Takes a new or existing Plivo user from a voice agent on LiveKit, ElevenLabs, Retell, Vapi, xAI or a self-hosted SIP stack to real phone calls over Plivo SIP trunking (Zentrunk), using the Plivo CLI. It checks credit, KYC and the number, asks which platform and which call directions, checks the platform's SIP host answers, creates the origination URI, credential or IP list and trunks, routes the number, walks the user through the platform-side setup and test calls in both directions, then covers go-live, SIP REFER transfers and debugging. Call diagnosis and `plivo ask` send the question to Plivo's AI assistant, run by Plivo, which writes the answer. Use for origination URIs, inbound or outbound trunks, TCP/TLS/UDP transport, Zentrunk hangup codes (4090, 4170, 4590), India calling rules. Not for WebSocket voice agents (plivo-audio-streaming) or Plivo XML (plivo-voice-xml)."
 license: Apache-2.0
 ---
 
 # Plivo SIP trunking: connect a voice-agent platform to phone calls
 
-Take a developer, or their coding agent, from "my voice agent runs on platform X" to a Plivo number that reaches it, outbound calls that connect, transfers that work and failures they can read. One flow serves new and existing users: it checks what the account already has (credit, KYC, a number, trunks) and skips what is done. This file covers Plivo's side of the trunk and what the platform must match, not the voice agent's own logic. Related skills, if installed: `plivo skill install audio-streaming` (a WebSocket voice agent on `<Stream>`), `plivo skill install voice-xml` (Plivo XML), `plivo skill install` (the CLI's own skill). Without them, use `plivo <command> --help` and the docs pointers below.
+Take a developer, or their coding agent, from "my voice agent runs on platform X" to a Plivo number that reaches it, outbound calls that connect, transfers that work and failures they can read. One flow serves new and existing users: it checks what the account already has (credit, KYC, a number, trunks) and skips what is done. This file covers Plivo's side of the trunk and what the platform must match, not the voice agent's own logic. Related skills, if installed: `voice-xml` (Plivo XML), `cli` (the CLI's own skill) and `audio-streaming` (a WebSocket voice agent on `<Stream>`, which the user installs themselves). Offer `voice-xml` or `cli` and install it only on a yes, as the plivo-cli skill's Install question says. Without them, use `plivo <command> --help` and the docs pointers below.
 
 If the user only asks about a failing call or a hangup code, skip the steps and go to "When a call fails". If they already have trunks, run "Readiness check" first and continue from the first step that fails.
 
@@ -57,11 +57,11 @@ Create these twelve tasks first, then run the steps in order. Skip the work the 
 ### Step 1: check tools and login
 
 ```bash
-plivo --version                  # if missing: brew install plivo/tap/plivo, or the install.sh one-liner from the Plivo docs
+plivo --version                  # if missing: ask the user to install it (plugin README or https://github.com/plivo/plivo-cli#install); never run an install script yourself
 plivo auth whoami -o json        # exit 2 with AUTH_MISSING: the user logs in (below), then run this again
 ```
 
-Check: `plivo --version` is 1.2.0 or later (`sip connect plan`, `sip test` and `--all` need it), and a line marked with a later version needs that version; if it is older, ask the user to run `plivo upgrade`. Then `whoami` shows the account the user expects.
+Check: `plivo --version` is 1.2.0 or later (`sip connect plan`, `sip test` and `--all` need it), and a line marked with a later version needs that version; if it is older, ask the user to upgrade the CLI (same steps). Then `whoami` shows the account the user expects.
 
 - Login opens a browser, so the user runs it. On their own computer: `plivo login` in a terminal (in Claude Code, `! plivo login`). In a container, over SSH or in WSL: the user runs `plivo login` in a terminal on that machine, approves in the browser, then pastes the full URL from the browser's address bar into that terminal (v1.1.3 or later).
 - Wrong organization: `plivo auth list`, then `plivo auth use <profile>`.
@@ -295,7 +295,7 @@ Plivo publishes guides for LiveKit, ElevenLabs, Retell, Vapi and xAI, plus a gen
 
 `--platform livekit|elevenlabs|retell|vapi` fills the table's values: the host, port and transport on `sip uris create` (LiveKit has no shared host: pass yours with `--uri`) and Vapi's addresses on `sip ip-acl create`; on `sip trunks create` it only checks the trunk against the guide. It never sets `--secure`, and flags you pass win. Each preset carries the date it was checked; when that is more than 90 days old the CLI warns, so compare with the platform's docs. The API rejects `sip:` and `sips:` URIs ("URI could not be created"), so write the matrix's host-first form. From v1.3.1 the CLI rewrites one before sending: it drops `sip:`, turns `sips:` into `;transport=tls` (port 5061 when none is given), refuses `sips:` with another transport, and prints the form it sent; earlier versions send it as typed, and the create fails. With `--platform`, a `sips:` URI gets the guide's TLS entry, the same as `--transport tls` (ElevenLabs port 5061; LiveKit and Retell no port; Vapi lists no TLS, so the CLI warns).
 
-For a platform not listed, say Plivo publishes no guide for it, take the host, port and transport from the platform's own docs, and never compose a hostname or guess a transport. The Origination URI API takes only `name`, `uri`, `authentication_needed`, `username` and `password`. OpenAI Realtime is documented over audio streaming, not SIP (`plivo skill install audio-streaming`).
+For a platform not listed, say Plivo publishes no guide for it, take the host, port and transport from the platform's own docs, and never compose a hostname or guess a transport. The Origination URI API takes only `name`, `uri`, `authentication_needed`, `username` and `password`. OpenAI Realtime is documented over audio streaming, not SIP (the `audio-streaming` skill, which the user installs themselves).
 
 Self-hosted: allow every Plivo signaling range on 5060 (UDP/TCP) and 5061 (TLS), and media on 10000-30000, from `plivo docs show sip-trunking` (https://plivo.com/docs/sip-trunking, "Signaling / Media IP addresses"). A server that digest-challenges Plivo without the same credentials on the URI never completes the call. Do not promise 4150 for it: that published row is a carrier requiring proxy auth.
 
@@ -400,4 +400,4 @@ Every other code, and the current wording of these: `plivo docs show sip-trunkin
 
 ## When this file is not enough
 
-Use `plivo docs search <terms>` and `plivo docs show <path>` first (no credentials, no rate limit), then `plivo ask "<question>"`, which can see the account but has a small rate limit. Treat its answers as evidence and prefer the docs where they conflict. `--help` outranks this file on flags. Out of scope: PBX interconnection, carrier rates, Plivo XML (`plivo skill install voice-xml`) and WebSocket voice agents (`plivo skill install audio-streaming`).
+Use `plivo docs search <terms>` and `plivo docs show <path>` first (no credentials, no rate limit), then `plivo ask "<question>"`, which can see the account but has a small rate limit. Treat its answers as evidence and prefer the docs where they conflict. `--help` outranks this file on flags. Out of scope: PBX interconnection, carrier rates, Plivo XML (the `voice-xml` skill, offered with an ask first) and WebSocket voice agents (the `audio-streaming` skill, which the user installs themselves).
