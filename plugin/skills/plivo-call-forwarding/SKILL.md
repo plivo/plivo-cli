@@ -1,12 +1,12 @@
 ---
 name: plivo-call-forwarding
-description: "Debugs call forwarding on Plivo with the Plivo CLI: a carrier forwards calls into a Plivo number and ForwardedFrom, ForwardedCause or ForwardedReason is missing or odd; Plivo forwards a call out (Dial XML, a PHLO Call Forward node, an agent transfer) and the forwarded leg fails; or a carrier forwards into a SIP trunk number and the Diversion header must reach the SBC. Use when forwarded calls never arrive, lack the forwarding number or fail. Not for writing XML (plivo-voice-xml) or SIP trunk setup (plivo-sip-trunking)."
+description: "Debugs call forwarding on Plivo with the Plivo CLI: a carrier forwards calls into a Plivo number and ForwardedFrom, ForwardedCause or ForwardedReason is missing or odd; Plivo forwards a call out (Dial XML, a PHLO Call Forward node, an agent transfer) and the forwarded leg fails; or a carrier forwards into a SIP trunk number and the Diversion header must reach the SBC. Call diagnosis and `plivo ask` send the question to Plivo's AI assistant, run by Plivo, which writes the answer. Use when forwarded calls never arrive, lack the forwarding number or fail. Not for writing XML (plivo-voice-xml) or SIP trunk setup (plivo-sip-trunking)."
 license: Apache-2.0
 ---
 
 # Plivo call forwarding: debug a forwarded call
 
-Rules here come from the Plivo docs and from Plivo's own checks of forwarded calls; lists marked *seen* are examples, not complete sets. Name a cause only when the evidence shows it, and never invent a field, flag or hangup code. Setup lives in other skills: `plivo skill install voice-xml` (Dial XML), `sip-trunking`, `audio-streaming` (a `<Stream>` voice agent) or `agents` (Plivo CX agents).
+Rules here come from the Plivo docs and from Plivo's own checks of forwarded calls; lists marked *seen* are examples, not complete sets. Name a cause only when the evidence shows it, and never invent a field, flag or hangup code. Setup lives in other skills: `voice-xml` (Dial XML), `sip-trunking`, `audio-streaming` (a `<Stream>` voice agent, which the user installs themselves) or `agents` (Plivo CX agents). Offer `voice-xml`, `sip-trunking` or `agents` and install it only on a yes, as the plivo-cli skill's Install question says.
 
 ## Rules for every step
 
