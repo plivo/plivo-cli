@@ -1040,18 +1040,32 @@ func TestSkillUpdate_reportsARetiredSkillInTheProject(t *testing.T) {
 	}
 }
 
+// Skills kept out of plugin/skills: they pip-install packages, clone an example
+// and download a tunnel tool, which the Claude directory policy does not allow in
+// a plugin. The Makefile's PLUGIN_EXCLUDE holds the same list.
+var pluginExcluded = map[string]bool{"plivo-voice-agent": true, "plivo-audio-streaming": true}
+
 // The folders `make plugin-skills` writes must hold every shipped file as it is,
 // and nothing else: a file left over from an older version of a skill would
-// ship in the plugins.
+// ship in the plugins. plugin/skills holds every skill but the excluded ones.
 func TestPluginSkillsMatchBundled(t *testing.T) {
+	pluginRoot := filepath.Join("..", "plugin", "skills")
 	copies := []string{
 		filepath.Join("..", "skills"),
-		filepath.Join("..", "plugin", "skills"),
+		pluginRoot,
 		filepath.Join("..", "antigravity", "plivo", "skills"),
 	}
 	for _, root := range copies {
+		want := 0
 		for _, s := range bundledSkills {
 			dir := filepath.Join(root, s.dirName)
+			if root == pluginRoot && pluginExcluded[s.dirName] {
+				if _, err := os.Stat(dir); err == nil {
+					t.Errorf("%s ships in the plugin, which the directory policy does not allow: run `make plugin-skills`", dir)
+				}
+				continue
+			}
+			want++
 			onDisk := map[string]bool{}
 			err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 				if err != nil || d.IsDir() {
@@ -1076,8 +1090,8 @@ func TestPluginSkillsMatchBundled(t *testing.T) {
 				}
 			}
 		}
-		if entries, _ := os.ReadDir(root); root != copies[0] && len(entries) != len(bundledSkills) {
-			t.Errorf("%s has %d skills, want the %d bundled ones", root, len(entries), len(bundledSkills))
+		if entries, _ := os.ReadDir(root); root != copies[0] && len(entries) != want {
+			t.Errorf("%s has %d skills, want %d", root, len(entries), want)
 		}
 	}
 }

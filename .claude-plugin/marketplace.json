@@ -6,13 +6,13 @@
     "email": "cx-tech@plivo.com"
   },
   "metadata": {
-    "description": "Official Plivo plugin: skills for CX agents, voice agents, SIP trunking, Voice XML, text-to-speech, call forwarding and the Plivo CLI."
+    "description": "Official Plivo plugin: skills for CX agents, SIP trunking for voice agents, Voice XML, text-to-speech, call forwarding and the Plivo CLI."
   },
   "plugins": [
     {
       "name": "plivo",
       "source": "./plugin",
-      "description": "Official Plivo skills for coding agents.",
+      "description": "Official Plivo skills for coding agents. Some commands send your question and call records to Plivo's AI assistant, an AI service run by Plivo, which writes the answer.",
       "category": "development",
       "tags": ["ai-agents", "voice", "voice-agents", "sip-trunking", "text-to-speech", "call-forwarding", "telephony"]
     }
