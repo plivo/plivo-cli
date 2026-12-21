@@ -162,7 +162,7 @@ Pick a sending number: `plivo numbers list --services sms -o json | jq -r '.data
 Each is bundled in the binary and installed separately, with no download, and only after the user says yes to the Install question in the table above (it names what is written: the skill's text files, no editor extension, no server): `plivo skill install agents | sip-trunking | tts | voice-xml | call-forwarding` (`call-forwarding` v1.3.3+). `voice-agent` and `audio-streaming` (`plivo skill list` shows them) are installed by the user, never by you. A CLI too old to offer one: ask the user to upgrade it. Never fetch a skill with a package runner.
 
 - `plivo-cx-agents`: build, test and publish Plivo CX agents, the AI conversation flows of the console builder, through the Agents API.
-- `plivo-voice-agent`: connect a voice agent to phone calls over Audio Streaming or SIP trunking (India and US): status, KYC, number, test call, go-live. Replaces `plivo-audio-streaming` and `plivo-sip-trunking`.
+- `plivo-voice-agent`: connect a voice agent to phone calls over Audio Streaming or SIP trunking (India and US): status, KYC, number, test call, go-live. Covers the same ground as `plivo-audio-streaming` and `plivo-sip-trunking`; the user installs it themselves.
 - `plivo-audio-streaming`: take a voice bot (a test bot or your own WebSocket bot) to real calls with `<Stream>`, from setup to go-live.
 - `plivo-sip-trunking`: connect LiveKit, ElevenLabs, Retell, Vapi or another SIP platform over SIP trunking.
 - `plivo-tts`: make speech audio from text, pick voices, manage pronunciation dictionaries, stream realtime TTS.
