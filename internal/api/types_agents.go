@@ -158,3 +158,90 @@ type AgentFlowNodeList struct {
 	SchemaVersion string          `json:"schema_version,omitempty"`
 	Objects       []AgentFlowNode `json:"objects"`
 }
+
+// AgentScenario is one generated test conversation for an agent flow
+// (AgentFlow/{id}/Scenario/). Scenario holds the parts the CLI shows; the rest
+// of the stored scenario stays in the raw body for -o json.
+type AgentScenario struct {
+	UUID      string              `json:"uuid"`
+	CreatedAt string              `json:"created_at,omitempty"`
+	Scenario  AgentScenarioDetail `json:"scenario"`
+}
+
+type AgentScenarioDetail struct {
+	Name string   `json:"name,omitempty"`
+	Goal string   `json:"goal,omitempty"`
+	Tags []string `json:"tags,omitempty"`
+}
+
+// AgentScenarioPage is the payload of the scenario list: the API pages with
+// page and page_size, not limit and offset.
+type AgentScenarioPage struct {
+	Scenarios []AgentScenario `json:"scenarios"`
+	Total     int             `json:"total"`
+	Page      int             `json:"page"`
+	PageSize  int             `json:"page_size"`
+}
+
+// AgentScenarioList is GET AgentFlow/{id}/Scenario/. The API wraps its payload
+// in "data".
+type AgentScenarioList struct {
+	RawBody
+	APIID string            `json:"api_id,omitempty"`
+	Data  AgentScenarioPage `json:"data"`
+}
+
+// AgentSimulationScenario is one scenario's outcome inside a run. UUID is the
+// scenario's row in this run, the id the transcript route takes; ScenarioUUID
+// is the scenario itself. Evaluation, EvalError and Error stay raw: their shape
+// depends on the scenario's goal and on what went wrong.
+type AgentSimulationScenario struct {
+	UUID         string          `json:"uuid,omitempty"`
+	ScenarioUUID string          `json:"scenario_uuid,omitempty"`
+	Name         string          `json:"scenario_name,omitempty"`
+	Goal         string          `json:"goal,omitempty"`
+	Status       string          `json:"status,omitempty"`
+	StopReason   string          `json:"stop_reason,omitempty"`
+	TurnCount    int             `json:"turn_count,omitempty"`
+	Evaluation   json.RawMessage `json:"evaluation,omitempty"`
+	EvalError    json.RawMessage `json:"eval_error,omitempty"`
+	Error        json.RawMessage `json:"error,omitempty"`
+}
+
+// AgentSimulationRunData is one simulation run. The list rows carry no
+// Scenarios; the detail read does.
+type AgentSimulationRunData struct {
+	UUID            string                    `json:"uuid"`
+	Name            string                    `json:"name,omitempty"`
+	Status          string                    `json:"status,omitempty"`
+	ScenarioCount   int                       `json:"scenario_count"`
+	CompletedCount  int                       `json:"completed_count"`
+	ScenariosPassed int                       `json:"scenarios_passed"`
+	ScenariosFailed int                       `json:"scenarios_failed"`
+	MaxTurns        int                       `json:"max_turns,omitempty"`
+	ErrorMessage    string                    `json:"error_message,omitempty"`
+	CreatedAt       string                    `json:"created_at,omitempty"`
+	CompletedAt     string                    `json:"completed_at,omitempty"`
+	Scenarios       []AgentSimulationScenario `json:"scenarios,omitempty"`
+}
+
+// AgentSimulationRun is GET AgentFlow/{id}/Simulation/{run}/.
+type AgentSimulationRun struct {
+	RawBody
+	APIID string                 `json:"api_id,omitempty"`
+	Data  AgentSimulationRunData `json:"data"`
+}
+
+// AgentSimulationRunPage and AgentSimulationRunList are GET AgentFlow/{id}/Simulation/.
+type AgentSimulationRunPage struct {
+	Runs     []AgentSimulationRunData `json:"runs"`
+	Total    int                      `json:"total"`
+	Page     int                      `json:"page"`
+	PageSize int                      `json:"page_size"`
+}
+
+type AgentSimulationRunList struct {
+	RawBody
+	APIID string                 `json:"api_id,omitempty"`
+	Data  AgentSimulationRunPage `json:"data"`
+}
