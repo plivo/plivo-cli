@@ -31,6 +31,8 @@ Available Commands:
   publish     Publish an agent flow, moving it from DRAFT to ACTIVE
   resume      Resume a PAUSED agent flow, returning it to ACTIVE
   runs        Inspect runs (executions) of an agent flow
+  scenarios   List and delete an agent's test scenarios
+  simulations Read an agent's simulation runs and their results
   update      Rename an agent flow, or replace its graph
 
 Flags:

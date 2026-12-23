@@ -121,6 +121,8 @@ func TestNestedSubcommands_registered(t *testing.T) {
 		"messaging sms powerpacks numbers": {"list", "add", "remove"},
 		"agents runs":                      {"list", "get"},
 		"agents nodes":                     {"list", "get"},
+		"agents scenarios":                 {"list", "delete"},
+		"agents simulations":               {"list", "get", "transcript", "export", "stream"},
 		// `auth token` is not registered in this build (see internal_registration_test.go).
 	}
 	for path, verbs := range nests {
@@ -364,6 +366,9 @@ func TestArgsValidators(t *testing.T) {
 		{[]string{"agents", "runs", "list"}, "agents runs list <agent_id>", 1, true, false},
 		{[]string{"agents", "runs", "get"}, "agents runs get <agent_id> <run_id>", 2, true, false},
 		{[]string{"agents", "nodes", "get"}, "agents nodes get <node_type>", 1, true, false},
+		{[]string{"agents", "scenarios", "list"}, "agents scenarios list <agent_id>", 1, true, false},
+		{[]string{"agents", "simulations", "get"}, "agents simulations get <agent_id> <run_id>", 2, true, false},
+		{[]string{"agents", "simulations", "transcript"}, "agents simulations transcript <agent_id> <run_id> <scenario_run_id>", 3, true, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.desc, func(t *testing.T) {

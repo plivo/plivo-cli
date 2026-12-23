@@ -318,6 +318,20 @@ for s in json.load(sys.stdin)["data"]["data"]["scenarios"]:
 
 `flow_json` is the whole graph from the agent's GET. Ids in these paths must be real UUIDs, or you get `400`. Generating and running are limited to 5 requests per 10 minutes per `auth_id`.
 
+With CLI v1.7.0 or later, the read and clean-up side has typed commands, so these routes need no `plivo api`:
+
+```bash
+plivo agents scenarios list <agent_uuid>
+plivo agents scenarios delete <agent_uuid> <scenario_uuid>... --yes      # or --all
+plivo agents simulations list <agent_uuid>
+plivo agents simulations get <agent_uuid> <run_uuid>                     # status, and pass or fail per scenario
+plivo agents simulations transcript <agent_uuid> <run_uuid> <scenario_run_id>
+plivo agents simulations export <agent_uuid> <run_uuid>
+plivo agents simulations stream <agent_uuid> <run_uuid>                  # follow a run that is still going
+```
+
+`transcript` takes the `ID` column of `simulations get`, the scenario's row in that run, not the scenario's own uuid. Generating scenarios and starting runs stay with the routes above.
+
 **In the console**, at `https://cx.plivo.com/agent/builder/<agent_uuid>`:
 - The **Simulations** tab, where it's enabled, generates and runs scenarios.
 - **Playground** places a test call in the browser. Testing a transfer rings the real `to` number.

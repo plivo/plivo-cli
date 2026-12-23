@@ -81,9 +81,10 @@ func applyOutputFlags() error {
 
 // streamsEvents reports whether cmd writes the assistant's event stream
 // straight to stdout instead of one JSON result through output.JSONSuccess.
-// Only ask: diagnose prints one result, except with -o jsonl.
+// Ask and 'agents simulations stream': diagnose prints one result, except with
+// -o jsonl.
 func streamsEvents(cmd *cobra.Command) bool {
-	return cmd == askCmd
+	return cmd == askCmd || cmd == agentSimulationsStreamCmd
 }
 
 // queryFlagError reports a --query that failed to compile or to run as a

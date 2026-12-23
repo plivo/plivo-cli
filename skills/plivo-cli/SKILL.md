@@ -83,7 +83,7 @@ When a step fails, retell the error in plain words ("Plivo says the number isn't
 
 ```
 account     applications | get | subaccounts | update | usage   (usage: v1.3.0+)
-agents      list | get | create | update | publish | pause | resume | delete | nodes | runs
+agents      list | get | create | update | publish | pause | resume | delete | nodes | runs | scenarios | simulations
 api         generic REST escape hatch (any api.plivo.com path)
 ask         one-shot question to Plivo's AI assistant
 auth        list | use | remove | whoami
