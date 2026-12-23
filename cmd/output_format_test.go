@@ -35,8 +35,8 @@ var streamCommands = [][]string{
 }
 
 // Every command either honours each output format or rejects it with
-// BAD_FLAG before running. ask is a stream: it takes json and jsonl (the same
-// event stream) and refuses yaml, csv and --query. diagnose has one result, so
+// BAD_FLAG before running. ask and agents simulations stream are streams: they
+// take json and jsonl (the same event stream) and refuse yaml, csv and --query. diagnose has one result, so
 // it takes them all except --query on its -o jsonl event stream. Everything
 // else takes them all, because its JSON goes through output.JSONSuccess/JSONRaw,
 // which encode every format (TestOutputFormats_listCommandsHonourEveryFormat
@@ -45,7 +45,7 @@ var streamCommands = [][]string{
 func TestOutputFormats_everyCommandHonoursOrRejects(t *testing.T) {
 	t.Cleanup(func() { outputFormat, queryFlag = "", ""; _ = output.Configure("", "") })
 
-	wantStreams := map[string]bool{"plivo ask": true}
+	wantStreams := map[string]bool{"plivo ask": true, "plivo agents simulations stream": true}
 	var gotStreams []string
 	var walk func(c *cobra.Command)
 	walk = func(c *cobra.Command) {

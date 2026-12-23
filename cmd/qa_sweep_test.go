@@ -34,6 +34,10 @@ var qaSweepReplies = map[string]string{
 	// voice streams readiness's number, routed to an application on a flow runner's path.
 	"GET Number/14155550199/":            `{"api_id": "qa", "number": "14155550199", "voice_enabled": true, "application": "/v1/Account/CIFAKEPLACEHOLDER001/Application/31000000000000009/"}`,
 	"GET Application/31000000000000009/": `{"api_id": "qa", "app_id": "31000000000000009", "app_name": "qa", "answer_url": "https://flows.example.com/v1/account/CIFAKEPLACEHOLDER001/phlo/qa-flow"}`,
+	// agents scenarios and simulations: one scenario, a run list and a finished run.
+	"GET AgentFlow/{}/Scenario/*":     `{"api_id": "qa", "data": {"scenarios": [{"uuid": "d1e2f3a4-0000-4000-8000-000000000002", "scenario": {"name": "qa", "goal": "qa goal"}}], "total": 1, "page": 1, "page_size": 20}}`,
+	"GET AgentFlow/{}/Simulation/*":   `{"api_id": "qa", "data": {"runs": [], "total": 0, "page": 1, "page_size": 20}}`,
+	"GET AgentFlow/{}/Simulation/{}/": `{"api_id": "qa", "data": {"uuid": "d1e2f3a4-0000-4000-8000-000000000003", "status": "completed", "scenario_count": 1, "completed_count": 1, "scenarios_passed": 1}}`,
 	// The diagnose commands' assistant turn.
 	"POST /v1/cli/cx/v1/aiassist/buddy-ext/chat": okDiagnoseTurn,
 }
